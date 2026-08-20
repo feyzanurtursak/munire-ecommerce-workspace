@@ -8,7 +8,7 @@ router = APIRouter(prefix="/coupons", tags=["Coupons & Discounts"])
 
 
 # 1. Admin yeni kupon oluşturur
-@router.post("/", response_model=schemas.CouponCreate)
+@router.post("/", response_model=schemas.CouponResponse)
 def create_coupon(
     coupon: schemas.CouponCreate,
     db: Session = Depends(database.get_db),

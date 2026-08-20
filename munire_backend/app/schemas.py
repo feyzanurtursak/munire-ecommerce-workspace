@@ -115,6 +115,9 @@ class OrderItemResponse(BaseModel):
     product_id: int
     quantity: int
     price: float
+    # Ürünün o anki adını/görselini de dönüyoruz ki Flutter tarafında
+    # "Siparişlerim" ekranında ekstra bir istek atmadan gösterebilelim.
+    product: Optional[ProductResponse] = None
 
     class Config:
         from_attributes = True
@@ -175,6 +178,16 @@ class CouponCreate(BaseModel):
     code: str
     discount_percent: int
     valid_until: Optional[datetime] = None
+
+class CouponResponse(BaseModel):
+    id: int
+    code: str
+    discount_percent: int
+    active: bool
+    valid_until: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
 
 class CouponApply(BaseModel):
     code: str

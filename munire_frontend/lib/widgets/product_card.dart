@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
+import '../core/constants/api_constants.dart';
 
 class ProductCard extends StatelessWidget {
-  final dynamic product; // Ürün modelin
+  final dynamic product; // ProductModel bekleniyor (images: List<String>, price, name, oldPrice)
 
   const ProductCard({Key? key, required this.product}) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
+    final bool hasImage = (product.images as List).isNotEmpty;
+    final String? imageUrl = hasImage ? '${ApiConstants.baseUrl}${product.images[0]}' : null;
+
     return Card(
       elevation: 2,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -19,8 +23,9 @@ class ProductCard extends StatelessWidget {
             child: SizedBox(
               height: 150,
               width: double.infinity,
-              child: Image.network(
-                product.imageUrl ?? '',
+              child: imageUrl != null
+                  ? Image.network(
+                imageUrl,
                 fit: BoxFit.cover,
                 // Görsel yüklenirken gösterilecek şık bir yükleme animasyonu
                 loadingBuilder: (context, child, loadingProgress) {
@@ -38,6 +43,12 @@ class ProductCard extends StatelessWidget {
                     ),
                   );
                 },
+              )
+                  : Container(
+                color: const Color(0xFFF0F4EC),
+                child: const Center(
+                  child: Icon(Icons.spa_outlined, color: Color(0xFF2C402E), size: 40),
+                ),
               ),
             ),
           ),

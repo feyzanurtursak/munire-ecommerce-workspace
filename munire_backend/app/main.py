@@ -3,7 +3,6 @@ import os
 from fastapi import FastAPI, Request
 from . import models
 from .database import engine
-from .routers import products, auth, cart, order
 from .routers import auth, cart, categories, order, products, reviews, wishlist, admin, coupons, profile
 from fastapi.responses import JSONResponse
 from .utils import logger
@@ -27,7 +26,6 @@ app.include_router(wishlist.router)
 app.include_router(admin.router)
 app.include_router(coupons.router)
 app.include_router(profile.router)
-app.mount("/static", StaticFiles(directory="static"), name="static")
 
 @app.get("/")
 def read_root():

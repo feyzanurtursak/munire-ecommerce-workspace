@@ -10,6 +10,7 @@ import '../services/product_service.dart';
 import 'product_detail_view.dart';
 import '../../cart/views/cart_view.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../core/constants/api_constants.dart';
 
 class HomeView extends StatefulWidget {
   const HomeView({Key? key}) : super(key: key);
@@ -307,7 +308,7 @@ class _HomeViewState extends State<HomeView> {
                                   // --- URL GÖRSEL ENTEGRASYONU ---
                                   child: product.images.isNotEmpty
                                       ? Image.network(
-                                    'http://10.0.2.2:8000${product.images[0]}',
+                                    '${ApiConstants.baseUrl}${product.images[0]}',
                                     fit: BoxFit.contain, // Görselin kırpılmadan tamamının görünmesi için
                                     loadingBuilder: (context, child, loadingProgress) {
                                       if (loadingProgress == null) return child;

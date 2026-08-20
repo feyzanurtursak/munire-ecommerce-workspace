@@ -21,7 +21,8 @@ class MunireHatunApp extends StatelessWidget {
       ),
       initialRoute: '/',
       routes: {
-        '/': (context) => const HomeView(),
+        '/': (context) => const SplashView(),
+        '/home': (context) => const HomeView(),
         '/login': (context) => const LoginView(),
         // İleride buraya /register, /profile vb. rotaları da ekleyeceğiz
       },

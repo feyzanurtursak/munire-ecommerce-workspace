@@ -4,7 +4,8 @@ import '../../cart/views/cart_view.dart';
 import '../models/product_model.dart';
 import '../../cart/services/cart_service.dart';
 import '../services/wishlist_service.dart';
-import '../services/product_service.dart';// <-- ProductService için gerekli import
+import '../services/product_service.dart';
+import '../../../core/constants/api_constants.dart';// <-- ProductService için gerekli import
 
 
 class ProductDetailView extends StatefulWidget {
@@ -161,7 +162,7 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                   itemBuilder: (context, index) {
                     return // Bulunduğu yer: ProductDetailView (ProductDetailViewState sınıfı içindeki PageView.builder)
                       Image.network(
-                        'http://10.0.2.2:8000${widget.product.images[index]}',
+                        '${ApiConstants.baseUrl}${widget.product.images[index]}',
                         fit: BoxFit.contain, // <-- Burayı 'BoxFit.cover' yerine 'BoxFit.contain' yapmalısın
                         errorBuilder: (context, error, stackTrace) => const Icon(Icons.broken_image),
                       );

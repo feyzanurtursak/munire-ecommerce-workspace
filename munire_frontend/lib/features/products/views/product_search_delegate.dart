@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/product_model.dart';
 import '../services/product_service.dart';
+import '../../../core/constants/api_constants.dart';
 import 'product_detail_view.dart';
 
 class ProductSearchDelegate extends SearchDelegate<ProductModel?> {
@@ -116,10 +117,9 @@ class ProductSearchDelegate extends SearchDelegate<ProductModel?> {
             return ListTile(
               leading: ClipRRect(
                 borderRadius: BorderRadius.circular(8),
-                child: Image.asset(
-                  product.images.isNotEmpty
-                      ? 'http://10.0.2.2:8000${product.images[0]}'
-                      : 'assets/images/tas1.png',
+                child: product.images.isNotEmpty
+                    ? Image.network(
+                  '${ApiConstants.baseUrl}${product.images[0]}',
                   width: 50,
                   height: 50,
                   fit: BoxFit.cover,
@@ -131,6 +131,12 @@ class ProductSearchDelegate extends SearchDelegate<ProductModel?> {
                       child: const Icon(Icons.spa_outlined, color: Color(0xFF2C402E)),
                     );
                   },
+                )
+                    : Container(
+                  width: 50,
+                  height: 50,
+                  color: const Color(0xFFF0F4EC),
+                  child: const Icon(Icons.spa_outlined, color: Color(0xFF2C402E)),
                 ),
               ),
               title: Text(

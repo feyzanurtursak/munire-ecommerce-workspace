@@ -4,6 +4,7 @@ import 'package:munire_frontend/core/network/dio_client.dart'; // Projendeki Dio
 import 'package:munire_frontend/features/auth/views/login_view.dart';
 import 'package:munire_frontend/features/profile/views/profile_view.dart';
 
+import '../../orders/views/order_list_view.dart';
 import '../../products/views/home_view.dart';
 import '../../products/views/wishlist_view.dart';
 // import 'package:munire_frontend/features/auth/service/token_service.dart'; // Token servisi yoluna göre
@@ -111,7 +112,13 @@ class _ProfileMenuViewState extends State<ProfileMenuView> {
           ListTile(
             leading: const Icon(Icons.settings),
             title: const Text("HESAP AYARLARI"),
-            onTap: () {},
+            onTap: () {
+              Navigator.pop(context);
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const ProfileView()),
+              );
+            },
           ),
           ListTile(
             leading: const Icon(Icons.list_alt),
@@ -120,7 +127,7 @@ class _ProfileMenuViewState extends State<ProfileMenuView> {
               Navigator.pop(context); // Önce drawer menüyü kapat
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (context) => const ProfileView()),
+                MaterialPageRoute(builder: (context) => const OrdersListView()),
               );
             },
           ),

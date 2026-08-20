@@ -16,7 +16,10 @@ def get_admin_statistics(
     total_products = db.query(models.Product).count()
     total_orders = db.query(models.Order).count()
     total_revenue = db.query(func.sum(models.Order.total_amount)).scalar() or 0.0
-    pending_orders_count = db.query(models.Order).filter(models.Order.status == "Beklemede").count()
+    # Not: Order.status default değeri "pending" (models.py). Önceden burada
+    # "Beklemede" aranıyordu, siparişler hiçbir zaman bu string ile
+    # oluşmadığı için sayaç her zaman 0 dönüyordu.
+    pending_orders_count = db.query(models.Order).filter(models.Order.status == "pending").count()
 
     return {
         "total_users": total_users,
