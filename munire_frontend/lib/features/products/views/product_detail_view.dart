@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart'; // <-- ImagePicker ve XFile için gerekli import
+import 'package:image_picker/image_picker.dart';
 import '../../cart/views/cart_view.dart';
 import '../models/product_model.dart';
 import '../../cart/services/cart_service.dart';
 import '../services/wishlist_service.dart';
 import '../services/product_service.dart';
-import '../../../core/constants/api_constants.dart';// <-- ProductService için gerekli import
-
+import '../../../core/constants/api_constants.dart';
 
 class ProductDetailView extends StatefulWidget {
   final ProductModel product;
@@ -34,7 +33,6 @@ class _ProductDetailViewState extends State<ProductDetailView> {
     _checkIfFavorite();
   }
 
-  // Ürünün favorilerde olup olmadığını kontrol et
   Future<void> _checkIfFavorite() async {
     try {
       List<ProductModel> wishlist = await _wishlistService.getWishlist();
@@ -46,7 +44,6 @@ class _ProductDetailViewState extends State<ProductDetailView> {
     }
   }
 
-  // Sepete Ekleme Fonksiyonu (Tek ve doğru tanım)
   void _addToCart() async {
     setState(() => _isLoading = true);
     bool success = await _cartService.addToCart(widget.product.id, _quantity);
@@ -58,19 +55,13 @@ class _ProductDetailViewState extends State<ProductDetailView> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: const Text("Ürün sepetinize eklendi"),
-          duration: const Duration(seconds: 4), // Süreyi uzattık (örneğin 4 saniye)
-          backgroundColor: const Color(0xFF2C402E), // Uygulamanın ana rengiyle uyumlu yaptık
+          duration: const Duration(seconds: 3),
+          backgroundColor: const Color(0xFF839577),
           action: SnackBarAction(
             label: 'Sepete Git',
             textColor: Colors.white,
             onPressed: () {
-              // Kullanıcıya sepete gitme imkanı sunan alışveriş arabası butonlu aksiyon
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const CartView(), // Sepet sayfasına yönlendirir
-                ),
-              );
+              Navigator.push(context, MaterialPageRoute(builder: (context) => const CartView()));
             },
           ),
         ),
@@ -82,213 +73,203 @@ class _ProductDetailViewState extends State<ProductDetailView> {
     }
   }
 
-  // Fotoğraf Yükleme Fonksiyonu
   Future<void> _handleImageUpload() async {
     final XFile? image = await _picker.pickImage(source: ImageSource.gallery);
-
     if (image != null) {
       try {
         setState(() => _isLoading = true);
         await _productService.uploadProductImage(widget.product.id, image.path);
-
         setState(() => _isLoading = false);
         if (!mounted) return;
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Fotoğraf başarıyla yüklendi! 🌿")),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Fotoğraf başarıyla yüklendi! 🌿")));
       } catch (e) {
         setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Fotoğraf yüklenirken hata oluştu: $e")),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Fotoğraf yükleme hatası: $e")));
       }
     }
   }
 
-  // Favoriye Ekle / Çıkar Fonksiyonu
   void _toggleWishlist() async {
     bool success = await _wishlistService.toggleWishlist(widget.product.id);
-
     if (!mounted) return;
-
     if (success) {
-      setState(() {
-        _isFavorite = !_isFavorite;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(_isFavorite ? "Favorilere eklendi ❤️" : "Favorilerden çıkarıldı 🤍"),
-          duration: const Duration(seconds: 1),
-        ),
-      );
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Favori işlemi gerçekleştirilemedi.")),
-      );
+      setState(() => _isFavorite = !_isFavorite);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF9F6F0),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF2C402E),
-        title: Text(widget.product.name, style: const TextStyle(color: Colors.white)),
-        iconTheme: const IconThemeData(color: Colors.white),
-        actions: [
-          IconButton(
-            icon: Icon(
-              _isFavorite ? Icons.favorite : Icons.favorite_border,
-              color: _isFavorite ? Colors.redAccent : Colors.white,
-            ),
-            onPressed: _toggleWishlist,
-          ),
-        ],
-      ),
-      body: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.all(20.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // DetailView içinde Column'un en üstüne ekle:
-              SizedBox(
-                height: 280,
-                child: widget.product.images.isNotEmpty
-                    ? PageView.builder(
-                  itemCount: widget.product.images.length,
-                  itemBuilder: (context, index) {
-                    return // Bulunduğu yer: ProductDetailView (ProductDetailViewState sınıfı içindeki PageView.builder)
-                      Image.network(
-                        '${ApiConstants.baseUrl}${widget.product.images[index]}',
-                        fit: BoxFit.contain, // <-- Burayı 'BoxFit.cover' yerine 'BoxFit.contain' yapmalısın
-                        errorBuilder: (context, error, stackTrace) => const Icon(Icons.broken_image),
-                      );
-                  },
-                )
-                    : const Center(child: Icon(Icons.spa_outlined, size: 80)),
-              ),
-              const SizedBox(height: 24),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(
-                      widget.product.name,
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF2C402E),
-                      ),
-                    ),
-                  ),
-                  // Fiyat ve İndirimli Fiyat Alanı
-                  Row(
-                    children: [
-                      // Eğer eski fiyat varsa ve güncel fiyattan yüksekse üstünü çizerek göster
-                      if (widget.product.oldPrice != null && widget.product.oldPrice! > widget.product.price) ...[
-                        Text(
-                          "${widget.product.oldPrice!.toStringAsFixed(2)} TL",
-                          style: const TextStyle(
-                            fontSize: 14,
-                            color: Colors.grey,
-                            decoration: TextDecoration.lineThrough, // Üstü çizili
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                      ],
-                      // Güncel Fiyat
-                      Text(
-                        "${widget.product.price.toStringAsFixed(2)} TL",
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF6B705C),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              if (_isAdmin) ...[
-                const SizedBox(height: 16),
-                Row(
+      backgroundColor: const Color(0xFFF8F6F1),
+      body: Stack(
+        children: [
+          SingleChildScrollView(
+            padding: const EdgeInsets.only(bottom: 100),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // --- GÖRSEL 5: DEV OVAL GÖRSEL ALANI ---
+                Stack(
                   children: [
-                    Icon(
-                      widget.product.stock > 0 ? Icons.check_circle_outline : Icons.error_outline,
-                      color: widget.product.stock > 0 ? Colors.green : Colors.red,
-                      size: 18,
+                    Container(
+                      height: 380,
+                      width: double.infinity,
+                      decoration: const BoxDecoration(
+                        borderRadius: BorderRadius.vertical(bottom: Radius.circular(160)),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(160)),
+                        child: widget.product.images.isNotEmpty
+                            ? Image.network(
+                          '${ApiConstants.baseUrl}${widget.product.images[0]}',
+                          fit: BoxFit.cover,
+                        )
+                            : Container(color: const Color(0xFFE8E4D9), child: const Icon(Icons.spa, size: 80, color: Color(0xFF839577))),
+                      ),
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      widget.product.stock > 0 ? "Stokta Var (${widget.product.stock} adet)" : "Tükendi",
-                      style: TextStyle(
-                        color: widget.product.stock > 0 ? const Color(0xFF2C402E) : Colors.red,
-                        fontWeight: FontWeight.w500,
+                    // Geri ve Favori Butonları
+                    SafeArea(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            CircleAvatar(
+                              backgroundColor: Colors.white.withOpacity(0.85),
+                              child: IconButton(icon: const Icon(Icons.arrow_back, color: Color(0xFF36312E)), onPressed: () => Navigator.pop(context)),
+                            ),
+                            CircleAvatar(
+                              backgroundColor: Colors.white.withOpacity(0.85),
+                              child: IconButton(
+                                icon: Icon(_isFavorite ? Icons.favorite : Icons.favorite_border, color: _isFavorite ? Colors.red : const Color(0xFF36312E)),
+                                onPressed: _toggleWishlist,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                ElevatedButton.icon(
-                  onPressed: _handleImageUpload,
-                  icon: const Icon(Icons.upload),
-                  label: const Text("Ürün Fotoğrafı Yükle"),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2C402E),
-                    foregroundColor: Colors.white,
+                const SizedBox(height: 24),
+
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Kategori & İndirim Rozeti
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text("Natural Stones", style: TextStyle(color: Color(0xFF706B65), fontWeight: FontWeight.bold, fontSize: 13)),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(color: const Color(0xFFF2E7DF), borderRadius: BorderRadius.circular(12)),
+                            child: const Text("20% OFF", style: TextStyle(color: Color(0xFFB87864), fontWeight: FontWeight.bold, fontSize: 11)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+
+                      // Ürün Adı
+                      Text(
+                        widget.product.name,
+                        style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: Color(0xFF36312E), fontFamily: 'Serif'),
+                      ),
+                      const SizedBox(height: 16),
+
+                      // --- GÖRSEL 5: OVAL FİYAT KARTI ---
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(30),
+                          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4))],
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceAround,
+                          children: [
+                            Column(
+                              children: [
+                                const Text("Original Price", style: TextStyle(fontSize: 10, color: Colors.grey)),
+                                const SizedBox(height: 2),
+                                Text("₺${(widget.product.price * 1.25).toStringAsFixed(0)}", style: const TextStyle(fontSize: 13, color: Colors.grey, decoration: TextDecoration.lineThrough)),
+                              ],
+                            ),
+                            const Icon(Icons.arrow_forward, size: 16, color: Colors.grey),
+                            Column(
+                              children: [
+                                const Text("Special Price", style: TextStyle(fontSize: 10, color: Colors.grey)),
+                                const SizedBox(height: 2),
+                                Text("₺${(widget.product.price * 1.1).toStringAsFixed(0)}", style: const TextStyle(fontSize: 13, color: Colors.grey)),
+                              ],
+                            ),
+                            Column(
+                              children: [
+                                const Text("Current Price", style: TextStyle(fontSize: 10, color: Colors.grey, fontWeight: FontWeight.bold)),
+                                const SizedBox(height: 2),
+                                Text("₺${widget.product.price.toStringAsFixed(2)}", style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF36312E))),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+
+                      // Açıklama
+                      const Text("Description", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF36312E))),
+                      const SizedBox(height: 8),
+                      Text(
+                        widget.product.description.isNotEmpty ? widget.product.description : "Hand-selected raw amber pieces from the Baltic coast. Each piece contains unique organic inclusions and possesses a natural electric charge.",
+                        style: const TextStyle(fontSize: 14, color: Color(0xFF706B65), height: 1.5),
+                      ),
+                    ],
                   ),
                 ),
               ],
-              const SizedBox(height: 24),
-              const Text(
-                "Ürün Açıklaması",
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF2C402E),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                widget.product.description.isNotEmpty
-                    ? widget.product.description
-                    : "Bu ürün için henüz bir açıklama girilmemiş. Doğal taşlar ve aromaterapi ürünlerimiz özenle hazırlanmıştır.",
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: Color(0xFF4A5D4E),
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 40),
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton(
-                  onPressed: (widget.product.stock > 0 && !_isLoading) ? _addToCart : null,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2C402E),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    elevation: 0,
-                  ),
-                  child: _isLoading
-                      ? const CircularProgressIndicator(color: Colors.white)
-                      : const Text(
-                    "Sepete Ekle",
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
+
+          // --- GÖRSEL 5: SABİT ALT BUTON BAR ---
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 10, offset: Offset(0, -4))],
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 50,
+                    height: 50,
+                    decoration: BoxDecoration(border: Border.all(color: Colors.grey[300]!), shape: BoxShape.circle),
+                    child: const Icon(Icons.shopping_bag_outlined, color: Color(0xFF36312E)),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: SizedBox(
+                      height: 50,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF839577),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
+                        ),
+                        onPressed: widget.product.stock > 0 && !_isLoading ? _addToCart : null,
+                        child: _isLoading ? const CircularProgressIndicator(color: Colors.white) : const Text("Add to Cart", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

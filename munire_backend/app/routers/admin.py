@@ -44,24 +44,39 @@ def get_low_stock_products(
     )
     return low_stock_products
 
+
+# Admin tüm siparişleri listeler
+@router.get("/orders", response_model=List[schemas.OrderResponse])
+def get_all_admin_orders(
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth_jwt.get_current_admin_user),
+):
+    orders = (
+        db.query(models.Order)
+        .order_by(models.Order.created_at.desc())
+        .all()
+    )
+    return orders
+
+
 # Admin sipariş durumunu ve kargo bilgilerini günceller
-@router.put("/admin/orders/{order_id}/shipping", response_model=schemas.OrderResponse)
-def update_order_shipping(
+@router.put("/orders/{order_id}/status", response_model=schemas.OrderResponse)
+def update_order_status(
     order_id: int,
     shipping_data: schemas.OrderStatusUpdate,
     db: Session = Depends(database.get_db),
     current_user: models.User = Depends(auth_jwt.get_current_admin_user),
 ):
-  order = db.query(models.Order).filter(models.Order.id == order_id).first()
-  if not order:
-    raise HTTPException(status_code=404, detail="Sipariş bulunamadı!")
+    order = db.query(models.Order).filter(models.Order.id == order_id).first()
+    if not order:
+        raise HTTPException(status_code=404, detail="Sipariş bulunamadı!")
 
-  order.status = shipping_data.status
-  if shipping_data.tracking_number:
-    order.tracking_number = shipping_data.tracking_number
-  if shipping_data.shipping_company:
-    order.shipping_company = shipping_data.shipping_company
+    order.status = shipping_data.status
+    if shipping_data.tracking_number:
+        order.tracking_number = shipping_data.tracking_number
+    if shipping_data.shipping_company:
+        order.shipping_company = shipping_data.shipping_company
 
-  db.commit()
-  db.refresh(order)
-  return order
+    db.commit()
+    db.refresh(order)
+    return order

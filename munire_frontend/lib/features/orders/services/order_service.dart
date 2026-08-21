@@ -13,7 +13,7 @@ class OrderService {
   Future<Order> createOrder(String shippingAddress) async {
     try {
       final Response response = await _dioClient.dio.post(
-        '${ApiConstants.baseUrl}/orders/',
+        '/orders/',
         data: {'shipping_address': shippingAddress},
       );
       return Order.fromJson(response.data);
@@ -31,7 +31,7 @@ class OrderService {
   Future<List<Order>> getUserOrders() async {
     try {
       final Response response =
-      await _dioClient.dio.get('${ApiConstants.baseUrl}/orders/');
+      await _dioClient.dio.get('/orders/');
       final List<dynamic> data = response.data;
       final orders = data.map((json) => Order.fromJson(json)).toList();
       // En yeni sipariş en üstte görünsün
@@ -45,12 +45,31 @@ class OrderService {
   Future<Order> getOrderDetail(int orderId) async {
     try {
       final Response response =
-      await _dioClient.dio.get('${ApiConstants.baseUrl}/orders/$orderId');
+      await _dioClient.dio.get('/orders/$orderId');
       return Order.fromJson(response.data);
     } on DioException catch (e) {
       final detail = e.response?.data is Map
           ? (e.response?.data['detail'] ?? 'Sipariş bulunamadı')
           : 'Sipariş bulunamadı';
+      throw Exception(detail);
+    }
+  }
+  // İade Talebini Backend Veritabanına İlet
+  Future<Order> requestReturn(int orderId, String reason, String returnCode) async {
+    try {
+      final Response response = await _dioClient.dio.put(
+        '/orders/$orderId/return',
+        data: {
+          'status': 'iade_talebi',
+          'tracking_number': returnCode,
+          'shipping_company': 'İade Nedeni: $reason',
+        },
+      );
+      return Order.fromJson(response.data);
+    } on DioException catch (e) {
+      final detail = e.response?.data is Map
+          ? (e.response?.data['detail'] ?? 'İade talebi iletilemedi')
+          : 'İade talebi iletilemedi';
       throw Exception(detail);
     }
   }

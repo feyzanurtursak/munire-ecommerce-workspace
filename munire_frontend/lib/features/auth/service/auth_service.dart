@@ -16,7 +16,7 @@ class AuthService {
       };
 
       Response response = await _dioClient.dio.post(
-        '${ApiConstants.baseUrl}/auth/login',
+        ApiConstants.login,
         data: formData,
         options: Options(
           contentType: Headers.formUrlEncodedContentType,
@@ -51,7 +51,7 @@ class AuthService {
   }) async {
     try {
       Response response = await _dioClient.dio.post(
-        '${ApiConstants.baseUrl}/auth/register',
+        ApiConstants.register,
         data: {
           'first_name': firstName,
           'last_name': lastName,

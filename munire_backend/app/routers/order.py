@@ -149,3 +149,27 @@ def update_order_status(
 
   return order
 
+# Müşterinin İade Talebi Oluşturması (Backend Entegrasyonu)
+@router.put("/{order_id}/return", response_model=schemas.OrderResponse)
+def request_order_return(
+    order_id: int,
+    status_update: schemas.OrderStatusUpdate,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth_jwt.get_current_user),
+):
+    order = db.query(models.Order).filter(models.Order.id == order_id).first()
+    if not order:
+        raise HTTPException(status_code=404, detail="Sipariş bulunamadı!")
+
+    if order.user_id != current_user.id and not current_user.is_admin:
+        raise HTTPException(status_code=403, detail="Bu işlem için yetkiniz yok!")
+
+    order.status = "iade_talebi"
+    if status_update.tracking_number:
+        order.tracking_number = status_update.tracking_number
+    if status_update.shipping_company:
+        order.shipping_company = status_update.shipping_company
+
+    db.commit()
+    db.refresh(order)
+    return order

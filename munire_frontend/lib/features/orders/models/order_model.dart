@@ -60,6 +60,8 @@ class Order {
   final String? trackingNumber;
   final String? shippingCompany;
   final String createdAt;
+  final String? userEmail;
+  final String? userName;
   final List<OrderItem> items;
 
   Order({
@@ -70,10 +72,23 @@ class Order {
     this.trackingNumber,
     this.shippingCompany,
     required this.createdAt,
+    this.userEmail,
+    this.userName,
     this.items = const [],
   });
 
   factory Order.fromJson(Map<String, dynamic> json) {
+    String? email;
+    String? name;
+    if (json['user'] != null && json['user'] is Map) {
+      final userMap = json['user'];
+      email = userMap['email'];
+      final fName = userMap['first_name'] ?? '';
+      final lName = userMap['last_name'] ?? '';
+      name = '$fName $lName'.trim();
+      if (name.isEmpty) name = email;
+    }
+
     return Order(
       id: json['id'],
       totalAmount: (json['total_amount'] as num).toDouble(),
@@ -82,6 +97,8 @@ class Order {
       trackingNumber: json['tracking_number'],
       shippingCompany: json['shipping_company'],
       createdAt: json['created_at'] ?? '',
+      userEmail: email,
+      userName: name,
       items: json['items'] is List
           ? (json['items'] as List)
           .map((e) => OrderItem.fromJson(e))

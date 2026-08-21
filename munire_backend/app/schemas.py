@@ -70,6 +70,7 @@ class UserResponse(BaseModel):
     email: str
     first_name: str
     last_name: str
+    is_admin: bool = False
 
     class Config:
         from_attributes = True
@@ -131,7 +132,10 @@ class OrderResponse(BaseModel):
     total_amount: float
     status: str
     shipping_address: str
+    tracking_number: Optional[str] = None
+    shipping_company: Optional[str] = None
     created_at: Optional[datetime] = None
+    user: Optional[UserResponse] = None
     items: List[OrderItemResponse] = []
 
     class Config:

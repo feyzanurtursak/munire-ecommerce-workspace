@@ -33,57 +33,46 @@ class _WishlistViewState extends State<WishlistView> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF9F6F0),
+      backgroundColor: const Color(0xFFF8F6F1),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF2C402E),
-        title: const Text("Favorilerim 🌿", style: TextStyle(color: Colors.white)),
-        iconTheme: const IconThemeData(color: Colors.white),
-
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(icon: const Icon(Icons.arrow_back, color: Color(0xFF36312E)), onPressed: () => Navigator.pop(context)),
+        title: const Text("My Wishlist", style: TextStyle(color: Color(0xFF36312E), fontWeight: FontWeight.bold)),
+        centerTitle: true,
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: Color(0xFF2C402E)))
+          ? const Center(child: CircularProgressIndicator(color: Color(0xFF839577)))
           : _wishlistItems.isEmpty
-          ? const Center(
-        child: Text(
-          "Henüz favorilere ürün eklemediniz.",
-          style: TextStyle(color: Color(0xFF6B705C), fontSize: 16),
-        ),
-      )
+          ? const Center(child: Text("Henüz favorilere ürün eklemediniz. 🌿", style: TextStyle(color: Color(0xFF706B65), fontSize: 15)))
           : ListView.builder(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(20),
         itemCount: _wishlistItems.length,
         itemBuilder: (context, index) {
           final product = _wishlistItems[index];
-          return Card(
-            color: Colors.white,
+          return Container(
             margin: const EdgeInsets.only(bottom: 12),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 8)],
+            ),
             child: ListTile(
-              leading: Container(
-                width: 50,
-                height: 50,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE3EAD8),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Icon(Icons.spa_outlined, color: Color(0xFF2C402E)),
+              leading: CircleAvatar(
+                backgroundColor: const Color(0xFFF4F1EA),
+                child: const Icon(Icons.spa_outlined, color: Color(0xFF839577)),
               ),
-              title: Text(product.name, style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF2C402E))),
-              subtitle: Text("${product.price.toStringAsFixed(2)} TL", style: const TextStyle(color: Color(0xFF6B705C))),
+              title: Text(product.name, style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF36312E))),
+              subtitle: Text("₺${product.price.toStringAsFixed(2)}", style: const TextStyle(color: Color(0xFF839577), fontWeight: FontWeight.bold)),
               trailing: IconButton(
                 icon: const Icon(Icons.favorite, color: Colors.redAccent),
                 onPressed: () async {
                   await _wishlistService.toggleWishlist(product.id);
-                  _fetchWishlist(); // Listeyi yenile
+                  _fetchWishlist();
                 },
               ),
               onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => ProductDetailView(product: product),
-                  ),
-                );
+                Navigator.push(context, MaterialPageRoute(builder: (context) => ProductDetailView(product: product)));
               },
             ),
           );

@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:munire_frontend/features/products/views/product_search_delegate.dart';
 import 'package:munire_frontend/features/products/views/wishlist_view.dart';
-import '../../auth/service/auth_service.dart';
-import '../../auth/views/login_view.dart';
 import '../../profile/views/profile_menu_view.dart';
 import '../models/product_model.dart';
 import '../models/category_model.dart';
 import '../services/product_service.dart';
 import 'product_detail_view.dart';
 import '../../cart/views/cart_view.dart';
+import '../../cart/services/cart_service.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/constants/api_constants.dart';
 
@@ -21,11 +20,16 @@ class HomeView extends StatefulWidget {
 
 class _HomeViewState extends State<HomeView> {
   final ProductService _productService = ProductService();
+  final CartService _cartService = CartService();
+
   List<ProductModel> _products = [];
   bool _isLoading = true;
   int? _selectedCategoryId;
 
-// Arama delegesi kullanarak hızlı arama
+  // Canlı Sepet Bilgileri (Statik Veri Kaldırıldı)
+  int _cartItemCount = 0;
+  double _cartTotalAmount = 0.0;
+
   void _showSearchDialog() {
     showSearch(
       context: context,
@@ -34,9 +38,7 @@ class _HomeViewState extends State<HomeView> {
   }
 
   Future<void> _launchWhatsApp() async {
-    final Uri whatsappUrl = Uri.parse("https://wa.me/905424290717"); // Kendi numaranı yaz
-
-    // Doğrudan harici uygulama olarak açmayı deneyelim
+    final Uri whatsappUrl = Uri.parse("https://wa.me/905424290717");
     try {
       await launchUrl(whatsappUrl, mode: LaunchMode.externalApplication);
     } catch (e) {
@@ -55,6 +57,39 @@ class _HomeViewState extends State<HomeView> {
   void initState() {
     super.initState();
     _fetchProducts();
+    _fetchCartSummary();
+  }
+
+  // Backend'den Canlı Sepet Özetini Çekme
+  Future<void> _fetchCartSummary() async {
+    try {
+      final cartData = await _cartService.getCart();
+      final items = cartData['items'] as List? ?? [];
+      int totalItems = 0;
+      double totalAmount = 0.0;
+
+      for (var item in items) {
+        int qty = item['quantity'] ?? 1;
+        double price = (item['product']['price'] ?? 0.0).toDouble();
+        totalItems += qty;
+        totalAmount += (price * qty);
+      }
+
+      if (mounted) {
+        setState(() {
+          _cartItemCount = totalItems;
+          _cartTotalAmount = totalAmount;
+        });
+      }
+    } catch (_) {
+      // Giriş yapılmamışsa veya sepet boşsa sıfırla
+      if (mounted) {
+        setState(() {
+          _cartItemCount = 0;
+          _cartTotalAmount = 0.0;
+        });
+      }
+    }
   }
 
   void _fetchProducts({int? categoryId}) async {
@@ -64,8 +99,6 @@ class _HomeViewState extends State<HomeView> {
     });
 
     List<ProductModel> products;
-
-    // Eğer kategori seçilmemişse veya "Tümü" (id: 0) seçilmişse direkt tüm ürünleri getir
     if (categoryId == null || categoryId == 0) {
       products = await _productService.getProducts();
     } else {
@@ -81,308 +114,333 @@ class _HomeViewState extends State<HomeView> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF9F6F0),
-      drawer: ProfileMenuView(),
-      // --- BURAYI EKLE ---
+      backgroundColor: const Color(0xFFF8F6F1),
+      drawer: const ProfileMenuView(),
       floatingActionButton: FloatingActionButton(
         onPressed: _launchWhatsApp,
-        backgroundColor: const Color(0xFF25D366), // WhatsApp'ın ikonik yeşili
+        backgroundColor: const Color(0xFF25D366),
         child: Padding(
           padding: const EdgeInsets.all(8.0),
           child: Image.asset(
-            'images/wp_logo.webp', // Eğer assets/images içine koyarsan
+            'images/wp_logo.webp',
+            errorBuilder: (c, e, s) => const Icon(Icons.chat, color: Colors.white),
           ),
-        ), // İkon olarak chat kullandık
-      ),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF2C402E),
-        // --- SOL ÜSTE PROFİL / GİRİŞ BUTONU EKLENDİ ---
-        // İlgili importu eklemeyi unutma:
-// import 'package:munire_frontend/features/auth/service/token_service.dart'; (veya projedeki servis dosyan)
-
-        leading: Builder(
-          builder: (context) {
-            return IconButton(
-              icon: const Icon(Icons.account_circle, color: Colors.white, size: 28),
-              onPressed: () async {
-                TokenService tokenService = TokenService();
-                bool loggedIn = await tokenService.isLoggedIn();
-
-                if (loggedIn) {
-                  // Artık context doğru Scaffold'u bildiği için menü açılacak
-                  Scaffold.of(context).openDrawer();
-                } else {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => const LoginView()),
-                  );
-                }
-              },
-            );
-          },
         ),
-        // ---------------------------------------------
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
+      ),
+      body: SafeArea(
+        child: Stack(
           children: [
-            SizedBox(
-              width: 28,
-              height: 28,
-              child: Image.asset(
-                'images/logo.png', // Veya assets/images/logo.png projenize göre
-                fit: BoxFit.contain,
-                errorBuilder: (context, error, stackTrace) {
-                  return const Icon(Icons.spa, color: Colors.white, size: 20);
-                },
-              ),
-            ),
-            const SizedBox(width: 8),
-            const Text(
-              "Münire Hatun",
-              style: TextStyle(color: Colors.white, fontSize: 18),
-            ),
-          ],
-        ),
-        actions: [
-          // Arama, favori ve sepet ikonlarınız...
-          IconButton(
-            icon: const Icon(Icons.search, color: Colors.white),
-            onPressed: _showSearchDialog,
-          ),
-          IconButton(
-            icon: const Icon(Icons.favorite, color: Colors.white),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const WishlistView()),
-              );
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.shopping_cart_outlined, color: Colors.white),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const CartView()),
-              );
-            },
-          ),
-        ],
-      ),
-      body: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE3EAD8),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: const Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      "🌿 Cuma Kampanyası",
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF2C402E),
-                      ),
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      "2000 TL ve üzeri tüm alışverişlerde kargo bedava ve sürpriz hediye!",
-                      style: TextStyle(fontSize: 13, color: Color(0xFF4A5D4E)),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
+            SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(20, 16, 20, _cartItemCount > 0 ? 100 : 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // --- TAM ORTALANMIŞ HEADER & ÇALIŞAN HAMBURGER MENÜ ---
+                  Builder(
+                    builder: (scaffoldContext) {
+                      return Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          // Sol Hamburger Butonu (Çalışır Hale Getirildi)
+                          CircleAvatar(
+                            backgroundColor: Colors.white,
+                            child: IconButton(
+                              icon: const Icon(Icons.menu, color: Color(0xFF36312E)),
+                              onPressed: () {
+                                Scaffold.of(scaffoldContext).openDrawer();
+                              },
+                            ),
+                          ),
 
-              // --- KATEGORİLER (Yatay Liste) ---
-              SizedBox(
-                height: 40,
-                child: ListView.builder(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: _categories.length,
-                  itemBuilder: (context, index) {
-                    final category = _categories[index];
-                    final isSelected = _selectedCategoryId == category.id ||
-                        (_selectedCategoryId == null && category.id == 0);
+                          // Tam Ortalanmış Logo ve Başlık
+                          Expanded(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                SizedBox(
+                                  width: 32,
+                                  height: 32,
+                                  child: Image.asset(
+                                    'images/logo.png',
+                                    fit: BoxFit.contain,
+                                    errorBuilder: (c, e, s) => const Icon(Icons.spa, color: Color(0xFF839577), size: 24),
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                const Text(
+                                  "Münire Hatun",
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF36312E),
+                                    fontFamily: 'Serif',
+                                  ),
+                                ),
+                                Text(
+                                  "Natural Living, Pure Essence",
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(fontSize: 11, color: Colors.grey[600], fontStyle: FontStyle.italic),
+                                ),
+                              ],
+                            ),
+                          ),
 
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 8.0),
-                      child: ChoiceChip(
-                        label: Text(category.name),
-                        selected: isSelected,
-                        selectedColor: const Color(0xFF2C402E),
-                        backgroundColor: Colors.white,
-                        labelStyle: TextStyle(
-                          color: isSelected ? Colors.white : const Color(0xFF2C402E),
-                          fontWeight: FontWeight.w500,
-                        ),
-                        onSelected: (selected) {
-                          _fetchProducts(categoryId: category.id);
-                        },
-                      ),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 20),
-              const Text(
-                "Ürünler",
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF2C402E),
-                ),
-              ),
-              const SizedBox(height: 12),
-
-              // --- ÜRÜN LİSTESİ (Grid) ---
-              _isLoading
-                  ? const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(40.0),
-                  child: CircularProgressIndicator(color: Color(0xFF2C402E)),
-                ),
-              )
-                  : _products.isEmpty
-                  ? const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(32.0),
-                  child: Text("Bu kategoride henüz ürün bulunmuyor."),
-                ),
-              )
-                  : GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: _products.length,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  childAspectRatio: 0.70,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
-                ),
-                itemBuilder: (context, index) {
-                  final product = _products[index];
-                  return GestureDetector(
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => ProductDetailView(product: product),
-                        ),
+                          // Sağ Sepet Butonu
+                          CircleAvatar(
+                            backgroundColor: Colors.white,
+                            child: IconButton(
+                              icon: const Icon(Icons.shopping_bag_outlined, color: Color(0xFF36312E)),
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(builder: (context) => const CartView()),
+                                ).then((_) => _fetchCartSummary());
+                              },
+                            ),
+                          ),
+                        ],
                       );
                     },
+                  ),
+                  const SizedBox(height: 20),
+
+                  // --- ARAMA ÇUBUĞU ---
+                  GestureDetector(
+                    onTap: _showSearchDialog,
                     child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(30),
                         boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.03),
-                            blurRadius: 8,
-                            offset: const Offset(0, 4),
+                          BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4)),
+                        ],
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.search, color: Colors.grey[500]),
+                          const SizedBox(width: 10),
+                          Text(
+                            "Doğal ürünlerde ara...",
+                            style: TextStyle(color: Colors.grey[500], fontSize: 14),
                           ),
                         ],
                       ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(12.0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(12),
-                                child: Container(
-                                  width: double.infinity,
-                                  decoration: const BoxDecoration(
-                                    color: Color(0xFFF0F4EC),
-                                  ),
-                                  // --- URL GÖRSEL ENTEGRASYONU ---
-                                  child: product.images.isNotEmpty
-                                      ? Image.network(
-                                    '${ApiConstants.baseUrl}${product.images[0]}',
-                                    fit: BoxFit.contain, // Görselin kırpılmadan tamamının görünmesi için
-                                    loadingBuilder: (context, child, loadingProgress) {
-                                      if (loadingProgress == null) return child;
-                                      return const Center(
-                                        child: CircularProgressIndicator(
-                                          color: Color(0xFF2C402E),
-                                          strokeWidth: 2,
-                                        ),
-                                      );
-                                    },
-                                    errorBuilder: (context, error, stackTrace) {
-                                      return const Center(
-                                        child: Icon(
-                                          Icons.spa_outlined,
-                                          size: 40,
-                                          color: Color(0xFF2C402E),
-                                        ),
-                                      );
-                                    },
-                                  )
-                                      : const Center(
-                                    child: Icon(
-                                      Icons.spa_outlined,
-                                      size: 40,
-                                      color: Color(0xFF2C402E),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+
+                  // --- KATEGORİ HAPLARI ---
+                  SizedBox(
+                    height: 44,
+                    child: ListView.builder(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _categories.length,
+                      itemBuilder: (context, index) {
+                        final category = _categories[index];
+                        final isSelected = _selectedCategoryId == category.id || (_selectedCategoryId == null && category.id == 0);
+
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 10.0),
+                          child: InkWell(
+                            onTap: () => _fetchProducts(categoryId: category.id),
+                            borderRadius: BorderRadius.circular(30),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: isSelected ? const Color(0xFF839577) : Colors.white,
+                                borderRadius: BorderRadius.circular(30),
+                                border: isSelected ? null : Border.all(color: Colors.grey[300]!),
+                              ),
+                              child: Row(
+                                children: [
+                                  if (category.id == 0) Icon(Icons.grid_view, size: 16, color: isSelected ? Colors.white : const Color(0xFF36312E)),
+                                  if (category.id == 1) Icon(Icons.landscape, size: 16, color: isSelected ? Colors.white : const Color(0xFF36312E)),
+                                  if (category.id == 2) Icon(Icons.air, size: 16, color: isSelected ? Colors.white : const Color(0xFF36312E)),
+                                  if (category.id == 3) Icon(Icons.spa, size: 16, color: isSelected ? Colors.white : const Color(0xFF36312E)),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    category.name,
+                                    style: TextStyle(
+                                      color: isSelected ? Colors.white : const Color(0xFF36312E),
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
                                     ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+
+                  // --- BAŞLIK ---
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        "Öne Çıkan Koleksiyon",
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF36312E)),
+                      ),
+                      TextButton(
+                        onPressed: () {},
+                        child: Text("Tümünü Gör", style: TextStyle(color: Colors.grey[600], fontSize: 13)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+
+                  // --- ÜRÜN GRID LİSTESİ ---
+                  _isLoading
+                      ? const Center(child: Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator(color: Color(0xFF839577))))
+                      : _products.isEmpty
+                      ? const Center(child: Padding(padding: EdgeInsets.all(32), child: Text("Bu kategoride ürün bulunmuyor.")))
+                      : GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: _products.length,
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      childAspectRatio: 0.65,
+                      crossAxisSpacing: 14,
+                      mainAxisSpacing: 16,
+                    ),
+                    itemBuilder: (context, index) {
+                      final product = _products[index];
+                      return GestureDetector(
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (context) => ProductDetailView(product: product)),
+                          ).then((_) => _fetchCartSummary());
+                        },
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(24),
+                            boxShadow: [
+                              BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 10, offset: const Offset(0, 4)),
+                            ],
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(10.0),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: Stack(
+                                    children: [
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(20),
+                                        child: Container(
+                                          width: double.infinity,
+                                          color: const Color(0xFFF4F1EA),
+                                          child: product.images.isNotEmpty
+                                              ? Image.network(
+                                            '${ApiConstants.baseUrl}${product.images[0]}',
+                                            fit: BoxFit.cover,
+                                            errorBuilder: (c, e, s) => const Icon(Icons.spa_outlined, size: 40, color: Color(0xFF839577)),
+                                          )
+                                              : const Icon(Icons.spa_outlined, size: 40, color: Color(0xFF839577)),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              product.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14,
-                                color: Color(0xFF2C402E),
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Wrap(
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              spacing: 6,
-                              children: [
-                                if (product.oldPrice != null && product.oldPrice! > product.price)
-                                  Text(
-                                    "${product.oldPrice!.toStringAsFixed(2)} TL",
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      color: Colors.grey,
-                                      decoration: TextDecoration.lineThrough,
-                                    ),
-                                  ),
+                                const SizedBox(height: 10),
                                 Text(
-                                  "${product.price.toStringAsFixed(2)} TL",
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13,
-                                    color: Color(0xFF6B705C),
+                                  product.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF36312E)),
+                                ),
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    Text("₺${product.price.toStringAsFixed(0)}", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF36312E))),
+                                    const SizedBox(width: 6),
+                                    if (product.oldPrice != null && product.oldPrice! > product.price) ...[
+                                      Text("₺${product.oldPrice!.toStringAsFixed(0)}", style: const TextStyle(fontSize: 11, color: Colors.grey, decoration: TextDecoration.lineThrough)),
+                                    ],
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                SizedBox(
+                                  width: double.infinity,
+                                  height: 32,
+                                  child: OutlinedButton(
+                                    style: OutlinedButton.styleFrom(
+                                      side: BorderSide(color: Colors.grey[300]!),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                                      padding: EdgeInsets.zero,
+                                    ),
+                                    onPressed: () {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(builder: (context) => ProductDetailView(product: product)),
+                                      ).then((_) => _fetchCartSummary());
+                                    },
+                                    child: const Text("Detayları İncele", style: TextStyle(fontSize: 12, color: Color(0xFF36312E), fontWeight: FontWeight.w600)),
                                   ),
                                 ),
                               ],
                             ),
-                          ],
+                          ),
                         ),
-                      ),
-                    ),
-                  );
-                },
+                      );
+                    },
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+
+            // --- YALNIZCA SEPETTE ÜRÜN VARSA GÖRÜNEN DİNAMİK YÜZEN SEPET BAR ---
+            if (_cartItemCount > 0)
+              Positioned(
+                left: 20,
+                right: 20,
+                bottom: 20,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF3A3533),
+                    borderRadius: BorderRadius.circular(30),
+                    boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.2), blurRadius: 15, offset: const Offset(0, 5))],
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text("$_cartItemCount Ürün", style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                          Text("₺${_cartTotalAmount.toStringAsFixed(2)}", style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
+                        ],
+                      ),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF839577),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                        ),
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (context) => const CartView()),
+                          ).then((_) => _fetchCartSummary());
+                        },
+                        child: const Text("Sepete Git", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );
