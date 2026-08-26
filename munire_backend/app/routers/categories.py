@@ -1,22 +1,22 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from typing import List
-from .. import database, models, schemas
+from .. import database, models, schemas, auth_jwt
 
 router = APIRouter(prefix="/categories", tags=["Categories (Kategoriler)"])
 
 
-# Tüm kategorileri listele
 @router.get("/", response_model=List[schemas.CategoryResponse])
 def get_categories(db: Session = Depends(database.get_db)):
   categories = db.query(models.Category).all()
   return categories
 
 
-# Yeni kategori oluştur
 @router.post("/", response_model=schemas.CategoryResponse)
 def create_category(
-    category: schemas.CategoryCreate, db: Session = Depends(database.get_db)
+    category: schemas.CategoryCreate,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth_jwt.get_current_admin_user),
 ):
   existing_category = (
       db.query(models.Category)

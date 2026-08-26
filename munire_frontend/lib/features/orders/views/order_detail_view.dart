@@ -235,35 +235,212 @@ class _OrderDetailViewState extends State<OrderDetailView> {
   }
 
   // SIPARIS DURUM KARTI
+  // CANLI KARGO TAKİP STEPPER'I
   Widget _buildStatusCard(OrderStatusInfo statusInfo, Order order) {
+    final String status = order.status.toLowerCase();
+
+    // Adımlar ve sıraları
+    final List<Map<String, dynamic>> steps = [
+      {'key': 'pending', 'label': 'Beklemede', 'icon': Icons.hourglass_empty, 'color': const Color(0xFFB8860B)},
+      {'key': 'preparing', 'label': 'Hazırlanıyor', 'icon': Icons.inventory_2_outlined, 'color': const Color(0xFF3E6BB0)},
+      {'key': 'shipped', 'label': 'Kargoda', 'icon': Icons.local_shipping, 'color': const Color(0xFFE67E22)},
+      {'key': 'completed', 'label': 'Teslim Edildi', 'icon': Icons.check_circle, 'color': const Color(0xFF2C7A3D)},
+    ];
+
+    // Mevcut adım index'ini bul
+    int currentStep = 0;
+    final Map<String, int> statusMap = {
+      'pending': 0,
+      'preparing': 1, 'hazirlaniyor': 1,
+      'shipped': 2, 'kargoda': 2,
+      'completed': 3, 'delivered': 3, 'teslim edildi': 3,
+    };
+    currentStep = statusMap[status] ?? 0;
+
+    // İptal veya iade durumları
+    final bool isCancelled = status == 'cancelled' || status == 'iptal';
+    final bool isReturn = status == 'iade_talebi';
+
+    if (isCancelled) {
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFDE8E8),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: const Row(
+          children: [
+            Icon(Icons.cancel, color: Colors.red, size: 28),
+            SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text("Sipariş İptal Edildi", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.red)),
+                  SizedBox(height: 2),
+                  Text("Bu sipariş iptal edilmiştir.", style: TextStyle(fontSize: 12, color: Colors.red)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (isReturn) {
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF2E7DF),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: const Row(
+          children: [
+            Icon(Icons.assignment_return, color: Color(0xFFB87864), size: 28),
+            SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text("İade Talebi Oluşturuldu", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFFB87864))),
+                  SizedBox(height: 2),
+                  Text("İade talebiniz inceleniyor.", style: TextStyle(fontSize: 12, color: Color(0xFFB87864))),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Normal Akış — Stepper
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 8)],
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10)],
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CircleAvatar(
-            backgroundColor: Color(statusInfo.colorValue).withOpacity(0.15),
-            radius: 22,
-            child: Icon(Icons.local_shipping, color: Color(statusInfo.colorValue), size: 22),
+          const Text("Sipariş Takip", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF36312E))),
+          const SizedBox(height: 20),
+
+          // Yatay Stepper
+          Row(
+            children: List.generate(steps.length, (index) {
+              final step = steps[index];
+              final bool isActive = index <= currentStep;
+              final bool isCurrent = index == currentStep;
+              final Color stepColor = isActive ? (step['color'] as Color) : Colors.grey[300]!;
+
+              return Expanded(
+                child: Column(
+                  children: [
+                    // Üst: Çizgi + Daire
+                    Row(
+                      children: [
+                        // Sol çizgi
+                        if (index > 0)
+                          Expanded(
+                            child: Container(
+                              height: 3,
+                              decoration: BoxDecoration(
+                                color: index <= currentStep ? (steps[index - 1]['color'] as Color) : Colors.grey[200],
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                          ),
+                        if (index == 0) const Expanded(child: SizedBox()),
+
+                        // Daire
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 500),
+                          width: isCurrent ? 44 : 34,
+                          height: isCurrent ? 44 : 34,
+                          decoration: BoxDecoration(
+                            color: isActive ? stepColor : Colors.grey[100],
+                            shape: BoxShape.circle,
+                            border: isCurrent
+                                ? Border.all(color: stepColor.withOpacity(0.3), width: 3)
+                                : null,
+                            boxShadow: isCurrent
+                                ? [BoxShadow(color: stepColor.withOpacity(0.3), blurRadius: 8, spreadRadius: 2)]
+                                : null,
+                          ),
+                          child: Icon(
+                            step['icon'] as IconData,
+                            color: isActive ? Colors.white : Colors.grey[400],
+                            size: isCurrent ? 22 : 16,
+                          ),
+                        ),
+
+                        // Sağ çizgi
+                        if (index < steps.length - 1)
+                          Expanded(
+                            child: Container(
+                              height: 3,
+                              decoration: BoxDecoration(
+                                color: index < currentStep ? stepColor : Colors.grey[200],
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                          ),
+                        if (index == steps.length - 1) const Expanded(child: SizedBox()),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+
+                    // Alt: Etiket
+                    Text(
+                      step['label'] as String,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: isCurrent ? 11 : 10,
+                        fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
+                        color: isActive ? const Color(0xFF36312E) : Colors.grey[400],
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+
+          // Tarih Bilgisi
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF4F1EA),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
               children: [
-                Text("Sipariş Durumu", style: TextStyle(fontSize: 11, color: Colors.grey[600])),
-                const SizedBox(height: 2),
-                Text(statusInfo.label, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(statusInfo.colorValue))),
+                Icon(Icons.calendar_today, size: 14, color: Colors.grey[600]),
+                const SizedBox(width: 8),
+                Text(
+                  "Sipariş Tarihi: ${_formatDate(order.createdAt)}",
+                  style: TextStyle(fontSize: 12, color: Colors.grey[700]),
+                ),
               ],
             ),
           ),
         ],
       ),
     );
+  }
+
+  // Tarih formatlama yardımcı metod
+  String _formatDate(String dateStr) {
+    try {
+      final date = DateTime.parse(dateStr);
+      final List<String> months = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+      return '${date.day} ${months[date.month - 1]} ${date.year}, ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+    } catch (_) {
+      return dateStr;
+    }
   }
 
   // İPTAL EDİLSE BİLE ASLA SİLİNMEYEN KARGO VE BİLGİ KARTI

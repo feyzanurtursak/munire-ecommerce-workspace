@@ -5,6 +5,7 @@ from .. import database, models, schemas, auth_jwt
 from ..auth_jwt import get_current_admin_user
 from ..utils import send_order_email
 from ..utils import logger
+from datetime import datetime, timezone
 
 router = APIRouter(prefix="/orders", tags=["Orders"])
 
@@ -39,10 +40,73 @@ def create_order(
           ),
       )
 
-  # 3. Toplam tutarı hesapla
+     # 3. Toplam tutarı hesapla ve Kupon Kontrolü
   total_amount = 0
   for item in cart.items:
     total_amount += item.product.price * item.quantity
+
+  used_coupon_obj = None
+  if order_data.coupon_code and order_data.coupon_code.strip():
+    clean_code = order_data.coupon_code.strip().upper()
+    coupon = (
+        db.query(models.Coupon)
+        .filter(models.Coupon.code == clean_code)
+        .first()
+    )
+    if not coupon or not coupon.active:
+      raise HTTPException(status_code=400, detail="Geçersiz veya pasif kupon kodu!")
+
+    # Tarih kontrolü
+    if coupon.valid_until:
+      v_date = coupon.valid_until
+      if v_date.tzinfo is None:
+        v_date = v_date.replace(tzinfo=timezone.utc)
+      if v_date < datetime.now(timezone.utc):
+        raise HTTPException(status_code=400, detail="Bu kuponun süresi dolmuş!")
+
+    # Kullanıcı bu kuponu daha önce kullanmış mı?
+    already_used = (
+        db.query(models.UserCoupon)
+        .filter(
+            models.UserCoupon.user_id == current_user.id,
+            models.UserCoupon.coupon_id == coupon.id,
+            models.UserCoupon.is_used == True,
+        )
+        .first()
+    )
+    if already_used:
+      raise HTTPException(status_code=400, detail="Bu indirim kuponunu daha önce kullandınız!")
+
+    # Kişiye özel kupon kontrolü
+    if not coupon.is_global:
+      user_coupon = (
+          db.query(models.UserCoupon)
+          .filter(
+              models.UserCoupon.user_id == current_user.id,
+              models.UserCoupon.coupon_id == coupon.id,
+          )
+          .first()
+      )
+      if not user_coupon:
+        raise HTTPException(status_code=403, detail="Bu kupon hesabınıza tanımlı değil!")
+
+    # Alt Limit Kontrolü
+    if coupon.min_order_amount and coupon.min_order_amount > 0 and total_amount < coupon.min_order_amount:
+      raise HTTPException(
+          status_code=400,
+          detail=f"Bu kupon için sepet tutarınız en az {coupon.min_order_amount:.2f} TL olmalıdır!",
+      )
+
+    # İndirim Tutarı Hesaplama (Yüzde veya Sabit TL)
+    if coupon.discount_type == "fixed":
+      discount_val = min(total_amount, coupon.discount_value)
+    else:
+      d_val = coupon.discount_value if coupon.discount_value > 0 else float(coupon.discount_percent or 0)
+      discount_val = (total_amount * d_val) / 100
+
+    total_amount = max(0.0, total_amount - discount_val)
+    used_coupon_obj = coupon
+
 
   # 4. Yeni Sipariş oluştur
   new_order = models.Order(
@@ -53,6 +117,24 @@ def create_order(
   db.add(new_order)
   db.commit()
   db.refresh(new_order)
+
+  # Kuponu bu kullanıcı için KULLANILDI olarak kaydet/işaretle
+  if used_coupon_obj:
+    user_coupon_record = (
+        db.query(models.UserCoupon)
+        .filter(
+            models.UserCoupon.user_id == current_user.id,
+            models.UserCoupon.coupon_id == used_coupon_obj.id,
+        )
+        .first()
+    )
+    if user_coupon_record:
+      user_coupon_record.is_used = True
+    else:
+      db.add(models.UserCoupon(user_id=current_user.id, coupon_id=used_coupon_obj.id, is_used=True))
+    db.commit()
+
+
 
   # 5. Sepet kalemlerini sipariş kalemlerine dönüştür ve stoktan düş
   for item in cart.items:

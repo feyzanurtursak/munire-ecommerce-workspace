@@ -39,6 +39,12 @@ def add_to_cart(item: schemas.CartItemCreate, current_user: models.User = Depend
         models.CartItem.product_id == item.product_id
     ).first()
 
+    yeni_adet = item.quantity
+    if cart_item:  # varsa mevcut + yeni
+        yeni_adet = cart_item.quantity + item.quantity
+    if product.stock < yeni_adet:
+        raise HTTPException(status_code=400, detail="Yetersiz stok!")
+
     if cart_item:
         # Varsa miktarını artır
         cart_item.quantity += item.quantity

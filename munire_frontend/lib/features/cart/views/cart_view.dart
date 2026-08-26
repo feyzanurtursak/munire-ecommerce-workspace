@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../services/cart_service.dart';
 import '../../orders/views/order_view.dart';
 import '../../../core/constants/api_constants.dart';
+import '../services/coupon_service.dart';
 
 class CartView extends StatefulWidget {
   const CartView({Key? key}) : super(key: key);
@@ -12,14 +13,28 @@ class CartView extends StatefulWidget {
 
 class _CartViewState extends State<CartView> {
   final CartService _cartService = CartService();
+  final CouponService _couponService = CouponService();
+  final TextEditingController _couponController = TextEditingController();
+
   bool _isLoading = true;
   List<dynamic> _cartItems = [];
   double _subTotal = 0.0;
+
+  // Kupon state
+  double _discount = 0.0;
+  String? _appliedCouponCode;
+  bool _isCouponLoading = false;
 
   @override
   void initState() {
     super.initState();
     _fetchCart();
+  }
+
+  @override
+  void dispose() {
+    _couponController.dispose();
+    super.dispose();
   }
 
   Future<void> _fetchCart() async {
@@ -29,11 +44,50 @@ class _CartViewState extends State<CartView> {
       setState(() {
         _cartItems = cartData['items'] ?? [];
         _subTotal = _cartItems.fold(0.0, (sum, item) => sum + ((item['product']['price'] ?? 0.0) * (item['quantity'] ?? 1)));
+        // Sepet değişince kupon indirimini sıfırla
+        _discount = 0.0;
+        _appliedCouponCode = null;
+        _couponController.clear();
         _isLoading = false;
       });
     } catch (e) {
       setState(() => _isLoading = false);
     }
+  }
+
+  Future<void> _applyCoupon() async {
+    final code = _couponController.text.trim();
+    if (code.isEmpty) return;
+    setState(() => _isCouponLoading = true);
+    try {
+      final result = await _couponService.applyCoupon(code);
+      if (!mounted) return;
+      setState(() {
+        _discount = result.discountAmount;
+        _appliedCouponCode = result.code;
+        _isCouponLoading = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(result.detail), backgroundColor: const Color(0xFF839577)),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isCouponLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$e'), backgroundColor: Colors.red),
+      );
+    }
+  }
+
+  void _removeCoupon() {
+    setState(() {
+      _discount = 0.0;
+      _appliedCouponCode = null;
+      _couponController.clear();
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text("Kupon kaldırıldı"), backgroundColor: Colors.orange),
+    );
   }
 
   void _removeItem(int itemId) async {
@@ -59,8 +113,15 @@ class _CartViewState extends State<CartView> {
   }
 
   void _handleCheckout() {
-    Navigator.push(context, MaterialPageRoute(builder: (context) => const OrderView())).then((_) => _fetchCart());
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => OrderView(couponCode: _appliedCouponCode),
+      ),
+    ).then((_) => _fetchCart());
   }
+
+  double get _finalTotal => (_subTotal - _discount).clamp(0, double.infinity);
 
   @override
   Widget build(BuildContext context) {
@@ -79,7 +140,7 @@ class _CartViewState extends State<CartView> {
           ? const Center(child: Text("Sepetiniz boş 🌿", style: TextStyle(fontSize: 16, color: Color(0xFF706B65))))
           : Column(
         children: [
-          // --- GÖRSEL 3: ÜST KARGO BİLGİ KARTI ---
+          // --- ÜST KARGO BİLGİ KARTI ---
           Container(
             margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -174,7 +235,7 @@ class _CartViewState extends State<CartView> {
             ),
           ),
 
-          // --- GÖRSEL 3: DETAYLI ÖZET KARTI & BUTON ---
+          // --- ALT ÖZET KARTI (KUPON + FİYAT + BUTON) ---
           Container(
             padding: const EdgeInsets.all(24),
             decoration: const BoxDecoration(
@@ -185,17 +246,111 @@ class _CartViewState extends State<CartView> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text("Ara Toplam", style: TextStyle(color: Colors.grey, fontSize: 13)), Text("₺${_subTotal.toStringAsFixed(2)}", style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF36312E)))]),
+
+                // 🎟️ KUPON GİRİŞ ALANI
+                if (_appliedCouponCode == null) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _couponController,
+                          textCapitalization: TextCapitalization.characters,
+                          decoration: InputDecoration(
+                            hintText: "Kupon kodunuzu girin",
+                            hintStyle: const TextStyle(fontSize: 13, color: Colors.grey),
+                            filled: true,
+                            fillColor: const Color(0xFFF4F1EA),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(20),
+                              borderSide: BorderSide.none,
+                            ),
+                            prefixIcon: const Icon(Icons.confirmation_number_outlined, size: 18, color: Color(0xFF839577)),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      SizedBox(
+                        height: 46,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF839577),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                          ),
+                          onPressed: _isCouponLoading ? null : _applyCoupon,
+                          child: _isCouponLoading
+                              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                              : const Text("Uygula", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                ] else ...[
+                  // ✅ UYGULANAN KUPON BİLGİSİ
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE8F5E9),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.check_circle, color: Color(0xFF839577), size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            "\"$_appliedCouponCode\" kuponu uygulandı!",
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF36312E)),
+                          ),
+                        ),
+                        InkWell(
+                          onTap: _removeCoupon,
+                          child: const Icon(Icons.close, size: 18, color: Colors.red),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                ],
+
+                // --- FİYAT ÖZETİ ---
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text("Ara Toplam", style: TextStyle(color: Colors.grey, fontSize: 13)),
+                    Text("₺${_subTotal.toStringAsFixed(2)}", style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF36312E))),
+                  ],
+                ),
                 const SizedBox(height: 8),
-                const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text("İndirim", style: TextStyle(color: Colors.grey, fontSize: 13)), Text("-₺0.00", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.green))]),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text("İndirim", style: TextStyle(color: Colors.grey, fontSize: 13)),
+                    Text(
+                      _discount > 0 ? "-₺${_discount.toStringAsFixed(2)}" : "-₺0.00",
+                      style: TextStyle(fontWeight: FontWeight.bold, color: _discount > 0 ? Colors.green : const Color(0xFF36312E)),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 8),
-                const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text("Kargo", style: TextStyle(color: Colors.grey, fontSize: 13)), Text("Free", style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF36312E)))]),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text("Kargo", style: TextStyle(color: Colors.grey, fontSize: 13)),
+                    Text(_subTotal >= 2000 ? "Ücretsiz" : "₺49.90", style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF36312E))),
+                  ],
+                ),
                 const Divider(height: 24),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     const Text("Toplam", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF36312E))),
-                    Text("₺${_subTotal.toStringAsFixed(2)}", style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF36312E))),
+                    Text(
+                      "₺${(_finalTotal + (_subTotal >= 2000 ? 0 : 49.90)).toStringAsFixed(2)}",
+                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF36312E)),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 20),

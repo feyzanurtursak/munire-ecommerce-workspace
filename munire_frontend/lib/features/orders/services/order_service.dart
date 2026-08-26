@@ -10,17 +10,17 @@ class OrderService {
   // eklemeye gerek kalmıyor.
   final DioClient _dioClient = DioClient();
 
-  Future<Order> createOrder(String shippingAddress) async {
+  Future<Order> createOrder(String shippingAddress, {String? couponCode}) async {
     try {
       final Response response = await _dioClient.dio.post(
         '/orders/',
-        data: {'shipping_address': shippingAddress},
+        data: {
+          'shipping_address': shippingAddress,
+          if (couponCode != null && couponCode.isNotEmpty) 'coupon_code': couponCode,
+        },
       );
       return Order.fromJson(response.data);
     } on DioException catch (e) {
-      // Backend'den gelen detail mesajını (örn. "Sepetiniz boş!",
-      // "Yetersiz stok!") kullanıcıya olduğu gibi gösterebilmek için
-      // ayrıştırıyoruz.
       final detail = e.response?.data is Map
           ? (e.response?.data['detail'] ?? 'Sipariş oluşturulamadı')
           : 'Sipariş oluşturulamadı';

@@ -10,6 +10,11 @@ import '../../orders/views/order_list_view.dart';
 import '../../products/services/wishlist_service.dart';
 import '../../products/views/home_view.dart';
 import '../../products/views/wishlist_view.dart';
+import '../../admin/views/admin_panel_view.dart';
+import 'saved_addresses_view.dart';
+import 'notifications_view.dart';
+import 'my_coupons_view.dart';
+import '../../auth/service/auth_service.dart';
 
 class ProfileMenuView extends StatefulWidget {
   const ProfileMenuView({Key? key}) : super(key: key);
@@ -136,7 +141,7 @@ class _ProfileMenuViewState extends State<ProfileMenuView> {
                       : TextButton(
                     onPressed: () {
                       Navigator.pop(context);
-                      Navigator.push(context, MaterialPageRoute(builder: (context) => const LoginView()));
+                      Navigator.push(context, MaterialPageRoute(builder: (_) => const LoginView()));
                     },
                     child: const Text("Giriş Yap / Üye Ol", style: TextStyle(color: Color(0xFF839577), fontWeight: FontWeight.bold)),
                   ),
@@ -168,6 +173,16 @@ class _ProfileMenuViewState extends State<ProfileMenuView> {
               // --- %100 TÜRKÇE MENÜ LİSTESİ ---
 
               if (_isAdmin) ...[
+                _buildDrawerItem(
+                  icon: Icons.price_change_outlined,
+                  title: "KUPON & FİYAT YÖNETİMİ",
+                  isSpecial: true,
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(context, MaterialPageRoute(builder: (context) => const AdminPanelView()));
+                  },
+                ),
+                const SizedBox(height: 10),
                 _buildDrawerItem(
                   icon: Icons.admin_panel_settings,
                   title: "ADMİN SİPARİŞ YÖNETİMİ",
@@ -205,10 +220,10 @@ class _ProfileMenuViewState extends State<ProfileMenuView> {
                 title: "TESLİMAT ADRESLERİM",
                 onTap: () {
                   Navigator.pop(context);
+                  Navigator.push(context, MaterialPageRoute(builder: (context) => const SavedAddressesView()));
                 },
               ),
               const SizedBox(height: 10),
-
               _buildDrawerItem(
                 icon: Icons.favorite_border,
                 title: "FAVORİLERİM",
@@ -218,36 +233,38 @@ class _ProfileMenuViewState extends State<ProfileMenuView> {
                 },
               ),
               const SizedBox(height: 10),
-
               _buildDrawerItem(
                 icon: Icons.notifications_none_outlined,
                 title: "BİLDİRİMLERİM",
                 onTap: () {
                   Navigator.pop(context);
+                  Navigator.push(context, MaterialPageRoute(builder: (context) => const NotificationsView()));
                 },
               ),
               const SizedBox(height: 10),
-
               _buildDrawerItem(
                 icon: Icons.discount_outlined,
                 title: "İNDİRİM KUPONLARIM",
                 onTap: () {
                   Navigator.pop(context);
+                  Navigator.push(context, MaterialPageRoute(builder: (context) => const MyCouponsView()));
                 },
               ),
               const SizedBox(height: 16),
-
               _isLoggedIn
                   ? _buildDrawerItem(
                 icon: Icons.logout,
                 title: "ÇIKIŞ YAP",
                 isDanger: true,
                 onTap: () async {
-                  const storage = FlutterSecureStorage();
-                  await storage.delete(key: 'jwt_token');
+                  final authService = AuthService();
+                  await authService.logout();
                   if (!mounted) return;
-                  Navigator.pop(context);
-                  Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (context) => const HomeView()), (route) => false);
+                  Navigator.pushAndRemoveUntil(
+                    context,
+                    MaterialPageRoute(builder: (context) => const LoginView()),
+                        (route) => false,
+                  );
                 },
               )
                   : _buildDrawerItem(

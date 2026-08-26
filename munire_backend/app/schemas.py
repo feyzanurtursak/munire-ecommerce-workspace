@@ -125,6 +125,7 @@ class OrderItemResponse(BaseModel):
 
 class OrderCreate(BaseModel):
     shipping_address: str
+    coupon_code: Optional[str] = None
 
 class OrderResponse(BaseModel):
     id: int
@@ -195,3 +196,34 @@ class CouponResponse(BaseModel):
 
 class CouponApply(BaseModel):
     code: str
+
+class ProductPriceUpdate(BaseModel):
+    price: Optional[float] = None
+    old_price: Optional[float] = None
+
+
+class ProductUpdate(BaseModel):
+    name: Optional[str] = None
+    desc: Optional[str] = None
+    price: Optional[float] = None
+    old_price: Optional[float] = None
+    stock: Optional[int] = None
+    category_id: Optional[int] = None
+
+class NotificationCreate(BaseModel):
+    title: str
+    message: str
+    target_type: str = "all"  # 'all', 'specific_users', 'no_orders', 'with_orders'
+    user_ids: Optional[List[int]] = None
+
+class NotificationResponse(BaseModel):
+    id: int
+    user_id: Optional[int] = None
+    title: str
+    message: str
+    type: str
+    is_read: bool
+    created_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True

@@ -174,3 +174,70 @@ def upload_product_image(
   db.refresh(product)
 
   return product
+
+
+# Admin ürün fiyatını ve indirimli fiyatı günceller
+@router.put("/{product_id}/price", response_model=schemas.ProductResponse)
+def update_product_price(
+    product_id: int,
+    price_data: schemas.ProductPriceUpdate,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(get_current_admin_user),
+):
+    product = db.query(models.Product).filter(models.Product.id == product_id).first()
+    if not product:
+        raise HTTPException(status_code=404, detail="Ürün bulunamadı!")
+
+    if price_data.old_price is not None:
+        product.old_price = price_data.old_price
+    if price_data.price is not None:
+        product.price = price_data.price
+
+    db.commit()
+    db.refresh(product)
+    return product
+
+
+# Admin ürün bilgilerini günceller (ad, açıklama, stok, kategori, fiyat)
+@router.put("/{product_id}", response_model=schemas.ProductResponse)
+def update_product(
+    product_id: int,
+    product_data: schemas.ProductUpdate,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(get_current_admin_user),
+):
+    product = db.query(models.Product).filter(models.Product.id == product_id).first()
+    if not product:
+        raise HTTPException(status_code=404, detail="Ürün bulunamadı!")
+
+    if product_data.name is not None:
+        product.name = product_data.name
+    if product_data.desc is not None:
+        product.description = product_data.desc
+    if product_data.price is not None:
+        product.price = product_data.price
+    if product_data.old_price is not None:
+        product.old_price = product_data.old_price
+    if product_data.stock is not None:
+        product.stock = product_data.stock
+    if product_data.category_id is not None:
+        product.category_id = product_data.category_id
+
+    db.commit()
+    db.refresh(product)
+    return product
+
+
+# Admin ürünü siler
+@router.delete("/{product_id}")
+def delete_product(
+    product_id: int,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(get_current_admin_user),
+):
+    product = db.query(models.Product).filter(models.Product.id == product_id).first()
+    if not product:
+        raise HTTPException(status_code=404, detail="Ürün bulunamadı!")
+    db.delete(product)
+    db.commit()
+    return {"detail": f"'{product.name}' ürünü başarıyla silindi!"}

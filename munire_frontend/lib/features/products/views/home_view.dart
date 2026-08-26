@@ -5,6 +5,7 @@ import '../../profile/views/profile_menu_view.dart';
 import '../models/product_model.dart';
 import '../models/category_model.dart';
 import '../services/product_service.dart';
+import '../services/wishlist_service.dart';
 import 'product_detail_view.dart';
 import '../../cart/views/cart_view.dart';
 import '../../cart/services/cart_service.dart';
@@ -21,14 +22,31 @@ class HomeView extends StatefulWidget {
 class _HomeViewState extends State<HomeView> {
   final ProductService _productService = ProductService();
   final CartService _cartService = CartService();
+  final WishlistService _wishlistService = WishlistService();
 
   List<ProductModel> _products = [];
+  Set<int> _wishlistProductIds = {}; // Favorideki ürün ID'leri
   bool _isLoading = true;
   int? _selectedCategoryId;
 
-  // Canlı Sepet Bilgileri (Statik Veri Kaldırıldı)
+  // Canlı Sepet Bilgileri
   int _cartItemCount = 0;
   double _cartTotalAmount = 0.0;
+
+  final List<CategoryModel> _categories = [
+    CategoryModel(id: 0, name: "Tümü"),
+    CategoryModel(id: 1, name: "Doğal Taşlar"),
+    CategoryModel(id: 2, name: "Aromaterapi"),
+    CategoryModel(id: 3, name: "Doğal Ürünler"),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchProducts();
+    _fetchCartSummary();
+    _fetchWishlist();
+  }
 
   void _showSearchDialog() {
     showSearch(
@@ -44,20 +62,6 @@ class _HomeViewState extends State<HomeView> {
     } catch (e) {
       print("WhatsApp açılamadı: $e");
     }
-  }
-
-  final List<CategoryModel> _categories = [
-    CategoryModel(id: 0, name: "Tümü"),
-    CategoryModel(id: 1, name: "Doğal Taşlar"),
-    CategoryModel(id: 2, name: "Aromaterapi"),
-    CategoryModel(id: 3, name: "Bitkisel Ürünler"),
-  ];
-
-  @override
-  void initState() {
-    super.initState();
-    _fetchProducts();
-    _fetchCartSummary();
   }
 
   // Backend'den Canlı Sepet Özetini Çekme
@@ -82,7 +86,6 @@ class _HomeViewState extends State<HomeView> {
         });
       }
     } catch (_) {
-      // Giriş yapılmamışsa veya sepet boşsa sıfırla
       if (mounted) {
         setState(() {
           _cartItemCount = 0;
@@ -92,6 +95,19 @@ class _HomeViewState extends State<HomeView> {
     }
   }
 
+  // Favorideki ürünleri çekme
+  Future<void> _fetchWishlist() async {
+    try {
+      final wishlist = await _wishlistService.getWishlist();
+      if (mounted) {
+        setState(() {
+          _wishlistProductIds = wishlist.map((p) => p.id).toSet();
+        });
+      }
+    } catch (_) {}
+  }
+
+  // Ürünleri Çekme
   void _fetchProducts({int? categoryId}) async {
     setState(() {
       _isLoading = true;
@@ -105,10 +121,48 @@ class _HomeViewState extends State<HomeView> {
       products = await _productService.getProductsByCategory(categoryId);
     }
 
+    if (mounted) {
+      setState(() {
+        _products = products;
+        _isLoading = false;
+      });
+    }
+  }
+
+  // Kalp ikonuna basıldığında favori durumunu anında değiştirme
+  Future<void> _toggleFavorite(ProductModel product) async {
+    final bool isFav = _wishlistProductIds.contains(product.id);
+
+    // Hızlı UI tepkisi
     setState(() {
-      _products = products;
-      _isLoading = false;
+      if (isFav) {
+        _wishlistProductIds.remove(product.id);
+      } else {
+        _wishlistProductIds.add(product.id);
+      }
     });
+
+    final success = await _wishlistService.toggleWishlist(product.id);
+    if (!success && mounted) {
+      // Başarısız olursa geri al
+      setState(() {
+        if (isFav) {
+          _wishlistProductIds.add(product.id);
+        } else {
+          _wishlistProductIds.remove(product.id);
+        }
+      });
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(isFav ? "${product.name} favorilerden çıkarıldı" : "${product.name} favorilere eklendi ❤️"),
+          duration: const Duration(seconds: 1),
+          backgroundColor: isFav ? Colors.grey[800] : const Color(0xFF839577),
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      );
+    }
   }
 
   @override
@@ -135,13 +189,11 @@ class _HomeViewState extends State<HomeView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // --- TAM ORTALANMIŞ HEADER & ÇALIŞAN HAMBURGER MENÜ ---
+                  // --- HEADER & HAMBURGER MENÜ ---
                   Builder(
                     builder: (scaffoldContext) {
                       return Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          // Sol Hamburger Butonu (Çalışır Hale Getirildi)
                           CircleAvatar(
                             backgroundColor: Colors.white,
                             child: IconButton(
@@ -151,42 +203,54 @@ class _HomeViewState extends State<HomeView> {
                               },
                             ),
                           ),
-
-                          // Tam Ortalanmış Logo ve Başlık
+                          const SizedBox(width: 12),
                           Expanded(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
                                 SizedBox(
-                                  width: 32,
-                                  height: 32,
+                                  width: 36,
+                                  height: 36,
                                   child: Image.asset(
                                     'images/logo.png',
                                     fit: BoxFit.contain,
-                                    errorBuilder: (c, e, s) => const Icon(Icons.spa, color: Color(0xFF839577), size: 24),
+                                    errorBuilder: (c, e, s) => const Icon(Icons.spa, color: Color(0xFF839577), size: 28),
                                   ),
                                 ),
-                                const SizedBox(height: 4),
-                                const Text(
-                                  "Münire Hatun",
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.bold,
-                                    color: Color(0xFF36312E),
-                                    fontFamily: 'Serif',
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      const Text(
+                                        "Münire Hatun",
+                                        style: TextStyle(
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.bold,
+                                          color: Color(0xFF36312E),
+                                          fontFamily: 'Serif',
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      Text(
+                                        "Natural Living, Pure Essence",
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          color: Colors.grey[600],
+                                          fontStyle: FontStyle.italic,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ],
                                   ),
-                                ),
-                                Text(
-                                  "Natural Living, Pure Essence",
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(fontSize: 11, color: Colors.grey[600], fontStyle: FontStyle.italic),
                                 ),
                               ],
                             ),
                           ),
-
-                          // Sağ Sepet Butonu
+                          const SizedBox(width: 8),
                           CircleAvatar(
                             backgroundColor: Colors.white,
                             child: IconButton(
@@ -231,7 +295,7 @@ class _HomeViewState extends State<HomeView> {
                   ),
                   const SizedBox(height: 20),
 
-                  // --- KATEGORİ HAPLARI ---
+                  // --- KATEGORİ SEÇİMİ ---
                   SizedBox(
                     height: 44,
                     child: ListView.builder(
@@ -311,6 +375,8 @@ class _HomeViewState extends State<HomeView> {
                     ),
                     itemBuilder: (context, index) {
                       final product = _products[index];
+                      final bool isFav = _wishlistProductIds.contains(product.id);
+
                       return GestureDetector(
                         onTap: () {
                           Navigator.push(
@@ -334,18 +400,56 @@ class _HomeViewState extends State<HomeView> {
                                 Expanded(
                                   child: Stack(
                                     children: [
+                                      // Görsel
                                       ClipRRect(
                                         borderRadius: BorderRadius.circular(20),
                                         child: Container(
                                           width: double.infinity,
+                                          height: double.infinity,
                                           color: const Color(0xFFF4F1EA),
                                           child: product.images.isNotEmpty
                                               ? Image.network(
                                             '${ApiConstants.baseUrl}${product.images[0]}',
                                             fit: BoxFit.cover,
-                                            errorBuilder: (c, e, s) => const Icon(Icons.spa_outlined, size: 40, color: Color(0xFF839577)),
+                                            errorBuilder: (c, e, s) => const Icon(
+                                              Icons.spa_outlined,
+                                              size: 40,
+                                              color: Color(0xFF839577),
+                                            ),
                                           )
-                                              : const Icon(Icons.spa_outlined, size: 40, color: Color(0xFF839577)),
+                                              : const Icon(
+                                            Icons.spa_outlined,
+                                            size: 40,
+                                            color: Color(0xFF839577),
+                                          ),
+                                        ),
+                                      ),
+
+                                      // ❤️ HIZLI FAVORİ BUTONU ❤️
+                                      Positioned(
+                                        top: 8,
+                                        right: 8,
+                                        child: GestureDetector(
+                                          onTap: () => _toggleFavorite(product),
+                                          child: Container(
+                                            padding: const EdgeInsets.all(6),
+                                            decoration: BoxDecoration(
+                                              color: Colors.white.withOpacity(0.9),
+                                              shape: BoxShape.circle,
+                                              boxShadow: [
+                                                BoxShadow(
+                                                  color: Colors.black.withOpacity(0.08),
+                                                  blurRadius: 6,
+                                                  offset: const Offset(0, 2),
+                                                ),
+                                              ],
+                                            ),
+                                            child: Icon(
+                                              isFav ? Icons.favorite : Icons.favorite_border,
+                                              color: isFav ? Colors.red : const Color(0xFF36312E),
+                                              size: 18,
+                                            ),
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -398,7 +502,7 @@ class _HomeViewState extends State<HomeView> {
               ),
             ),
 
-            // --- YALNIZCA SEPETTE ÜRÜN VARSA GÖRÜNEN DİNAMİK YÜZEN SEPET BAR ---
+            // --- CANLI YÜZEN SEPET BARI ---
             if (_cartItemCount > 0)
               Positioned(
                 left: 20,

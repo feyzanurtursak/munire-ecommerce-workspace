@@ -44,7 +44,6 @@ def get_low_stock_products(
     )
     return low_stock_products
 
-
 # Admin tüm siparişleri listeler
 @router.get("/orders", response_model=List[schemas.OrderResponse])
 def get_all_admin_orders(

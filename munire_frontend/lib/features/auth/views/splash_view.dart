@@ -21,15 +21,11 @@ class _SplashViewState extends State<SplashView> {
 
   void _checkToken() async {
     await Future.delayed(const Duration(milliseconds: 2500));
-    String? token = await _secureStorage.read(key: 'jwt_token');
-
     if (!mounted) return;
-
-    if (token != null && token.isNotEmpty) {
-      Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const HomeView()));
-    } else {
-      Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const HomeView()));
-    }
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (context) => const HomeView()),
+    );
   }
 
   @override
@@ -43,20 +39,22 @@ class _SplashViewState extends State<SplashView> {
             children: [
               const SizedBox(height: 20),
               // --- GÖRSEL 1: ÜST DAİRESEL LOGO & BAŞLIK ---
+              // --- GÖRSEL 1: ÜST DAİRESEL LOGO & BAŞLIK (DÜZELTİLDİ) ---
               Center(
                 child: Container(
-                  width: 90,
-                  height: 90,
+                  width: 100,
+                  height: 100,
+                  padding: const EdgeInsets.all(8), // Logo görselinin kenarlardan kesilmesini önler
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: Colors.white,
                     border: Border.all(color: const Color(0xFFE8E4D9), width: 2),
-                    boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10)],
+                    boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10)],
                   ),
                   child: ClipOval(
                     child: Image.asset(
                       'images/logo.png',
-                      fit: BoxFit.cover,
+                      fit: BoxFit.contain, // Kırpma yapmadan tam ortada orijinal oranında gösterir
                       errorBuilder: (c, e, s) => const Icon(Icons.spa, color: Color(0xFF839577), size: 40),
                     ),
                   ),

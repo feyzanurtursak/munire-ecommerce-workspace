@@ -2,12 +2,14 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../../../core/network/dio_client.dart';
 import '../services/order_service.dart';
 import '../../cart/services/cart_service.dart';
 import 'order_success_view.dart';
 
 class OrderView extends StatefulWidget {
-  const OrderView({super.key});
+  final String? couponCode;
+  const OrderView({super.key, this.couponCode});
 
   @override
   State<OrderView> createState() => _OrderViewState();
@@ -49,19 +51,38 @@ class _OrderViewState extends State<OrderView> {
   bool _isSubmitting = false;
   List<dynamic> _cartItems = [];
   double _subTotal = 0.0;
-
+  String _registeredEmail = "";
   @override
   void initState() {
     super.initState();
     _loadCartSummary();
     _loadSavedUserData();
   }
-
   // Kayıtlı Adres ve Kartları Güvenli Hafızadan Yükle
+
+
   Future<void> _loadSavedUserData() async {
     try {
-      String? addrJson = await _storage.read(key: 'user_saved_addresses');
-      String? cardJson = await _storage.read(key: 'user_saved_cards');
+      final dioClient = DioClient();
+      final profileRes = await dioClient.get('/profile/me');
+      if (profileRes.statusCode == 200 && profileRes.data != null) {
+        _registeredEmail = profileRes.data['email'] ?? "";
+        String fName = profileRes.data['first_name'] ?? "";
+        String lName = profileRes.data['last_name'] ?? "";
+
+        // Form alanlarını kullanıcının bilgileriyle doldur
+        if (_fullNameController.text.isEmpty && (fName.isNotEmpty || lName.isNotEmpty)) {
+          _fullNameController.text = "$fName $lName".trim();
+        }
+        _emailController.text = _registeredEmail;
+      }
+
+      // Kullanıcıya özel anahtarla adres ve kartları yükle
+      String addrKey = _registeredEmail.isNotEmpty ? 'saved_addresses_$_registeredEmail' : 'user_saved_addresses';
+      String cardKey = _registeredEmail.isNotEmpty ? 'saved_cards_$_registeredEmail' : 'user_saved_cards';
+
+      String? addrJson = await _storage.read(key: addrKey);
+      String? cardJson = await _storage.read(key: cardKey);
 
       if (addrJson != null) {
         List<dynamic> list = jsonDecode(addrJson);
@@ -75,6 +96,7 @@ class _OrderViewState extends State<OrderView> {
       if (mounted) setState(() {});
     } catch (_) {}
   }
+
 
   Future<void> _loadCartSummary() async {
     setState(() => _isLoadingCart = true);
@@ -228,9 +250,12 @@ class _OrderViewState extends State<OrderView> {
         'address': _fullAddressController.text.trim(),
       };
       _savedAddresses.add(newAddr);
-      await _storage.write(key: 'user_saved_addresses', value: jsonEncode(_savedAddresses));
+      String addrKey = _registeredEmail.isNotEmpty ? 'saved_addresses_$_registeredEmail' : 'user_saved_addresses';
+      await _storage.write(key: addrKey, value: jsonEncode(_savedAddresses));
     }
 
+
+    // Kullanıcıya özel kart kaydetme
     if (_selectedPaymentMethod == 'credit_card' && _selectedSavedCardIndex == null && _saveCard) {
       String cleanCard = _cardNumberController.text.replaceAll(RegExp(r'\D'), '');
       String masked = "**** **** **** ${cleanCard.substring(cleanCard.length - 4)}";
@@ -239,8 +264,10 @@ class _OrderViewState extends State<OrderView> {
         'number': masked,
       };
       _savedCards.add(newCard);
-      await _storage.write(key: 'user_saved_cards', value: jsonEncode(_savedCards));
+      String cardKey = _registeredEmail.isNotEmpty ? 'saved_cards_$_registeredEmail' : 'user_saved_cards';
+      await _storage.write(key: cardKey, value: jsonEncode(_savedCards));
     }
+
 
     String addrTitle = _selectedSavedAddressIndex != null ? _savedAddresses[_selectedSavedAddressIndex!]['title']! : _addressTitleController.text.trim();
     String fullName = _selectedSavedAddressIndex != null ? _savedAddresses[_selectedSavedAddressIndex!]['name']! : _fullNameController.text.trim();
@@ -257,7 +284,10 @@ Sipariş Notunuz: ${_noteController.text.trim().isEmpty ? 'Yok' : _noteControlle
 '''.trim();
 
     try {
-      final order = await _orderService.createOrder(formattedAddress);
+      final order = await _orderService.createOrder(
+        formattedAddress,
+        couponCode: widget.couponCode,
+      );
       if (!mounted) return;
 
       Navigator.pushAndRemoveUntil(
@@ -517,15 +547,18 @@ Sipariş Notunuz: ${_noteController.text.trim().isEmpty ? 'Yok' : _noteControlle
 
   Widget _buildTextField(TextEditingController controller, String label, IconData icon, {TextInputType keyboardType = TextInputType.text, int maxLines = 1}) {
     return TextField(
-      controller: controller,
-      keyboardType: keyboardType,
-      maxLines: maxLines,
+      controller: _emailController,
+      readOnly: true, // Kullanıcı değiştiremez, hesap e-postasıyla sabit kalır
       decoration: InputDecoration(
-        labelText: label,
-        prefixIcon: Icon(icon, color: const Color(0xFF839577), size: 20),
+        labelText: "Kayıtlı E-Posta Adresiniz",
         filled: true,
-        fillColor: Colors.white,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
+        fillColor: const Color(0xFFEBE8DF),
+        prefixIcon: const Icon(Icons.verified_user_outlined, color: Color(0xFF839577)),
+        suffixIcon: const Icon(Icons.lock_outline, size: 18, color: Colors.grey),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide.none,
+        ),
       ),
     );
   }
