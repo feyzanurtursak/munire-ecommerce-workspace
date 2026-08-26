@@ -9,6 +9,8 @@ from typing import Optional
 from ..auth_jwt import ( get_current_admin_user, )
 from typing import Optional
 from app.database import get_db
+from datetime import datetime, timezone, timedelta
+from pydantic import BaseModel
 
 
 router = APIRouter(prefix="/products", tags=["Products & Categories"])
@@ -241,3 +243,137 @@ def delete_product(
     db.delete(product)
     db.commit()
     return {"detail": f"'{product.name}' ürünü başarıyla silindi!"}
+
+class FlashSaleSetPayload(BaseModel):
+    product_id: int
+    discounted_price: float
+    duration_hours: int = 24  # Kaç saat geçerli olacağı
+
+
+# 1. Canlı Günün Fırsatı Ürününü Getir
+@router.get("/flash-sale/current")
+def get_current_flash_sale(db: Session = Depends(database.get_db)):
+    now = datetime.now(timezone.utc)
+    product = (
+        db.query(models.Product)
+        .filter(
+            models.Product.is_flash_sale == True,
+            models.Product.flash_sale_end > now,
+        )
+        .first()
+    )
+    if not product:
+        return None
+    return {
+        "id": product.id,
+        "name": product.name,
+        "description": product.description,
+        "price": product.price,
+        "old_price": product.old_price,
+        "stock": product.stock,
+        "images": [img.image_url for img in product.images],
+        "flash_sale_end": product.flash_sale_end.isoformat() if product.flash_sale_end else None,
+    }
+# 2. Admin Günün Fırsatı Belirler / Günceller
+@router.post("/flash-sale/set")
+def set_flash_sale(
+    payload: FlashSaleSetPayload,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(get_current_admin_user),
+):
+    # Önceki tüm fırsatları sıfırla
+    db.query(models.Product).filter(models.Product.is_flash_sale == True).update({"is_flash_sale": False})
+    product = db.query(models.Product).filter(models.Product.id == payload.product_id).first()
+    if not product:
+        raise HTTPException(status_code=404, detail="Ürün bulunamadı!")
+    if product.old_price is None or product.old_price == 0:
+        product.old_price = product.price
+    product.price = payload.discounted_price
+    product.is_flash_sale = True
+    product.flash_sale_end = datetime.now(timezone.utc) + timedelta(hours=payload.duration_hours)
+    db.commit()
+    db.refresh(product)
+    return {"detail": f"'{product.name}' {payload.duration_hours} saatliğine Günün Fırsatı olarak ayarlandı! ⏳"}
+# 3. Admin Fırsatı İptal Eder
+@router.post("/flash-sale/cancel")
+def cancel_flash_sale(
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(get_current_admin_user),
+):
+    db.query(models.Product).filter(models.Product.is_flash_sale == True).update({"is_flash_sale": False})
+    db.commit()
+    return {"detail": "Günün fırsatı sonlandırıldı."}
+
+
+
+# ==========================================
+# GÜNÜN FIRSATI (FLASH SALE) ENDPOINT'LERİ
+# ==========================================
+from datetime import datetime, timezone, timedelta
+from pydantic import BaseModel
+
+class FlashSaleSetPayload(BaseModel):
+    product_id: int
+    discounted_price: float
+    duration_hours: int = 24
+    title: Optional[str] = "GÜNÜN FIRSATI ⏳"  # Adminin girdiği özel başlık
+
+@router.get("/flash-sale/current")
+def get_current_flash_sale(db: Session = Depends(database.get_db)):
+    now = datetime.now(timezone.utc)
+    product = (
+        db.query(models.Product)
+        .filter(
+            models.Product.is_flash_sale == True,
+            models.Product.flash_sale_end > now,
+        )
+        .first()
+    )
+    if not product:
+        return None
+    return {
+        "id": product.id,
+        "name": product.name,
+        "description": product.description,
+        "price": product.price,
+        "old_price": product.old_price,
+        "stock": product.stock,
+        "images": [img.image_url for img in product.images],
+        "flash_sale_title": product.flash_sale_title or "GÜNÜN FIRSATI ⏳",
+        "flash_sale_end": product.flash_sale_end.isoformat() if product.flash_sale_end else None,
+    }
+
+@router.post("/flash-sale/set")
+def set_flash_sale(
+    payload: FlashSaleSetPayload,
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(get_current_admin_user),
+):
+    db.query(models.Product).filter(models.Product.is_flash_sale == True).update({"is_flash_sale": False})
+
+    product = db.query(models.Product).filter(models.Product.id == payload.product_id).first()
+    if not product:
+        raise HTTPException(status_code=404, detail="Ürün bulunamadı!")
+
+    if product.old_price is None or product.old_price == 0:
+        product.old_price = product.price
+
+    product.price = payload.discounted_price
+    product.is_flash_sale = True
+    product.flash_sale_title = payload.title or "GÜNÜN FIRSATI ⏳"
+    product.flash_sale_end = datetime.now(timezone.utc) + timedelta(hours=payload.duration_hours)
+
+    db.commit()
+    db.refresh(product)
+    return {"detail": f"'{product.name}' ürünü '{product.flash_sale_title}' başlığıyla yayına alındı!"}
+
+
+# 3. Admin Günün Fırsatını İptal Eder
+@router.post("/flash-sale/cancel")
+def cancel_flash_sale(
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(get_current_admin_user),
+):
+    db.query(models.Product).filter(models.Product.is_flash_sale == True).update({"is_flash_sale": False})
+    db.commit()
+    return {"detail": "Günün fırsatı sonlandırıldı."}

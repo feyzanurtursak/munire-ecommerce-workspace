@@ -14,7 +14,9 @@ import '../../admin/views/admin_panel_view.dart';
 import 'saved_addresses_view.dart';
 import 'notifications_view.dart';
 import 'my_coupons_view.dart';
+import 'profile_settings_view.dart';
 import '../../auth/service/auth_service.dart';
+import '../../../core/theme/theme_provider.dart';
 
 class ProfileMenuView extends StatefulWidget {
   const ProfileMenuView({Key? key}) : super(key: key);
@@ -34,7 +36,6 @@ class _ProfileMenuViewState extends State<ProfileMenuView> {
   bool _isLoading = true;
   bool _isLoggedIn = false;
 
-  // Gerçek Veriler
   int _orderCount = 0;
   int _wishlistCount = 0;
   int _pointsCount = 0;
@@ -51,7 +52,6 @@ class _ProfileMenuViewState extends State<ProfileMenuView> {
       final response = await dioClient.get('/profile/me');
 
       if (response.statusCode == 200 && response.data != null) {
-        // Müşteri Sipariş ve Favori Sayılarını Gerçek Çekme
         int orderCount = 0;
         int wishlistCount = 0;
         try {
@@ -72,7 +72,7 @@ class _ProfileMenuViewState extends State<ProfileMenuView> {
             _isAdmin = response.data['is_admin'] ?? false;
             _orderCount = orderCount;
             _wishlistCount = wishlistCount;
-            _pointsCount = orderCount * 50; // Her sipariş 50 Puan kazandırır
+            _pointsCount = orderCount * 50;
             _isLoggedIn = true;
             _isLoading = false;
           });
@@ -90,14 +90,16 @@ class _ProfileMenuViewState extends State<ProfileMenuView> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppColors.isDark(context);
+
     return Drawer(
-      backgroundColor: const Color(0xFFF8F6F1),
+      backgroundColor: AppColors.bg(context),
       child: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           child: Column(
             children: [
-              // --- KULLANICI BİLGİSİ ---
+              // --- KULLANICI BİLGİSİ & KALEM İKONU ---
               _isLoading
                   ? const Padding(
                 padding: EdgeInsets.all(20.0),
@@ -106,38 +108,54 @@ class _ProfileMenuViewState extends State<ProfileMenuView> {
                   : Column(
                 children: [
                   Center(
-                    child: Stack(
-                      children: [
-                        const CircleAvatar(
-                          radius: 44,
-                          backgroundColor: Color(0xFFE8E4D9),
-                          child: Icon(Icons.person, size: 44, color: Color(0xFF839577)),
-                        ),
-                        Positioned(
-                          bottom: 0,
-                          right: 0,
-                          child: CircleAvatar(
-                            radius: 12,
-                            backgroundColor: const Color(0xFF839577),
-                            child: const Icon(Icons.edit, size: 12, color: Colors.white),
+                    child: GestureDetector(
+                      onTap: () {
+                        Navigator.pop(context);
+                        if (_isLoggedIn) {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => const ProfileSettingsView()),
+                          ).then((_) => _fetchUserProfile());
+                        } else {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => const LoginView()),
+                          ).then((_) => _fetchUserProfile());
+                        }
+                      },
+                      child: Stack(
+                        children: [
+                          CircleAvatar(
+                            radius: 44,
+                            backgroundColor: isDark ? const Color(0xFF283029) : const Color(0xFFE8E4D9),
+                            child: const Icon(Icons.person, size: 44, color: Color(0xFF839577)),
                           ),
-                        ),
-                      ],
+                          const Positioned(
+                            bottom: 0,
+                            right: 0,
+                            child: CircleAvatar(
+                              radius: 14,
+                              backgroundColor: Color(0xFF839577),
+                              child: Icon(Icons.edit, size: 14, color: Colors.white),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(height: 12),
                   Text(
                     _isLoggedIn ? "$_firstName $_lastName" : "Ziyaretçi",
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
-                      color: Color(0xFF36312E),
+                      color: AppColors.text(context),
                       fontFamily: 'Serif',
                     ),
                   ),
                   const SizedBox(height: 2),
                   _isLoggedIn
-                      ? Text(_email, style: TextStyle(fontSize: 12, color: Colors.grey[600]))
+                      ? Text(_email, style: TextStyle(fontSize: 12, color: AppColors.subtext(context)))
                       : TextButton(
                     onPressed: () {
                       Navigator.pop(context);
@@ -149,28 +167,70 @@ class _ProfileMenuViewState extends State<ProfileMenuView> {
               ),
               const SizedBox(height: 20),
 
-              // --- GERÇEK VERİLERLE BAĞLANMIŞ 3'LÜ İSTATİSTİK KARTI ---
+              // --- 3'LÜ İSTATİSTİK KARTI ---
               Container(
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: AppColors.card(context),
                   borderRadius: BorderRadius.circular(30),
-                  boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 10, offset: const Offset(0, 4))],
+                  boxShadow: [BoxShadow(color: Colors.black.withOpacity(isDark ? 0.2 : 0.02), blurRadius: 10, offset: const Offset(0, 4))],
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
-                    Column(children: [Text("$_orderCount", style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF36312E))), const SizedBox(height: 2), const Text("Siparişler", style: TextStyle(fontSize: 11, color: Colors.grey))]),
-                    Container(height: 26, width: 1, color: Colors.grey[200]),
-                    Column(children: [Text("$_wishlistCount", style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF36312E))), const SizedBox(height: 2), const Text("Favoriler", style: TextStyle(fontSize: 11, color: Colors.grey))]),
-                    Container(height: 26, width: 1, color: Colors.grey[200]),
-                    Column(children: [Text("$_pointsCount", style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF36312E))), const SizedBox(height: 2), const Text("Puanlar", style: TextStyle(fontSize: 11, color: Colors.grey))]),
+                    Column(children: [
+                      Text("$_orderCount", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.text(context))),
+                      const SizedBox(height: 2),
+                      Text("Siparişler", style: TextStyle(fontSize: 11, color: AppColors.subtext(context))),
+                    ]),
+                    Container(height: 26, width: 1, color: isDark ? Colors.white12 : Colors.grey[200]),
+                    Column(children: [
+                      Text("$_wishlistCount", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.text(context))),
+                      const SizedBox(height: 2),
+                      Text("Favoriler", style: TextStyle(fontSize: 11, color: AppColors.subtext(context))),
+                    ]),
+                    Container(height: 26, width: 1, color: isDark ? Colors.white12 : Colors.grey[200]),
+                    Column(children: [
+                      Text("$_pointsCount", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.text(context))),
+                      const SizedBox(height: 2),
+                      Text("Puanlar", style: TextStyle(fontSize: 11, color: AppColors.subtext(context))),
+                    ]),
                   ],
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
 
-              // --- %100 TÜRKÇE MENÜ LİSTESİ ---
+              // --- 🌙 KARANLIK MOD AÇ/KAPA SWITCH'İ ---
+              Container(
+                decoration: BoxDecoration(
+                  color: AppColors.card(context),
+                  borderRadius: BorderRadius.circular(30),
+                  boxShadow: [BoxShadow(color: Colors.black.withOpacity(isDark ? 0.2 : 0.01), blurRadius: 6, offset: const Offset(0, 2))],
+                ),
+                child: ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: isDark ? const Color(0xFF283029) : const Color(0xFFF4F1EA),
+                    radius: 18,
+                    child: Icon(
+                      isDark ? Icons.dark_mode : Icons.light_mode,
+                      color: const Color(0xFF839577),
+                      size: 18,
+                    ),
+                  ),
+                  title: Text("KARANLIK MOD", style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.text(context))),
+                  trailing: Switch(
+                    value: ThemeProvider().isDarkMode,
+                    activeThumbColor: const Color(0xFF839577),
+                    onChanged: (val) {
+                      ThemeProvider().toggleTheme(val);
+                      setState(() {});
+                    },
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // --- MENÜ LİSTESİ ---
 
               if (_isAdmin) ...[
                 _buildDrawerItem(
@@ -200,7 +260,7 @@ class _ProfileMenuViewState extends State<ProfileMenuView> {
                 title: "HESAP AYARLARI",
                 onTap: () {
                   Navigator.pop(context);
-                  Navigator.push(context, MaterialPageRoute(builder: (context) => const ProfileView()));
+                  Navigator.push(context, MaterialPageRoute(builder: (context) => const ProfileSettingsView()));
                 },
               ),
               const SizedBox(height: 10),
@@ -224,6 +284,7 @@ class _ProfileMenuViewState extends State<ProfileMenuView> {
                 },
               ),
               const SizedBox(height: 10),
+
               _buildDrawerItem(
                 icon: Icons.favorite_border,
                 title: "FAVORİLERİM",
@@ -233,6 +294,7 @@ class _ProfileMenuViewState extends State<ProfileMenuView> {
                 },
               ),
               const SizedBox(height: 10),
+
               _buildDrawerItem(
                 icon: Icons.notifications_none_outlined,
                 title: "BİLDİRİMLERİM",
@@ -242,6 +304,7 @@ class _ProfileMenuViewState extends State<ProfileMenuView> {
                 },
               ),
               const SizedBox(height: 10),
+
               _buildDrawerItem(
                 icon: Icons.discount_outlined,
                 title: "İNDİRİM KUPONLARIM",
@@ -251,6 +314,7 @@ class _ProfileMenuViewState extends State<ProfileMenuView> {
                 },
               ),
               const SizedBox(height: 16),
+
               _isLoggedIn
                   ? _buildDrawerItem(
                 icon: Icons.logout,
@@ -260,6 +324,7 @@ class _ProfileMenuViewState extends State<ProfileMenuView> {
                   final authService = AuthService();
                   await authService.logout();
                   if (!mounted) return;
+                  Navigator.pop(context);
                   Navigator.pushAndRemoveUntil(
                     context,
                     MaterialPageRoute(builder: (context) => const LoginView()),
@@ -289,22 +354,28 @@ class _ProfileMenuViewState extends State<ProfileMenuView> {
     bool isSpecial = false,
     bool isDanger = false,
   }) {
+    final isDark = AppColors.isDark(context);
+
     return Container(
       decoration: BoxDecoration(
-        color: isSpecial ? const Color(0xFFF2E7DF) : Colors.white,
+        color: isSpecial
+            ? (isDark ? const Color(0xFF332924) : const Color(0xFFF2E7DF))
+            : AppColors.card(context),
         borderRadius: BorderRadius.circular(30),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.01), blurRadius: 6, offset: const Offset(0, 2))],
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(isDark ? 0.2 : 0.01), blurRadius: 6, offset: const Offset(0, 2))],
       ),
       child: ListTile(
         leading: CircleAvatar(
-          backgroundColor: isDanger ? const Color(0xFFFDE8E8) : (isSpecial ? Colors.amber[100] : const Color(0xFFF4F1EA)),
+          backgroundColor: isDanger
+              ? (isDark ? const Color(0xFF381C1C) : const Color(0xFFFDE8E8))
+              : (isSpecial ? (isDark ? const Color(0xFF423326) : Colors.amber[100]) : (isDark ? const Color(0xFF283029) : const Color(0xFFF4F1EA))),
           radius: 18,
           child: Icon(icon, color: isDanger ? Colors.red : (isSpecial ? const Color(0xFFB87864) : const Color(0xFF839577)), size: 18),
         ),
         title: Text(
           title,
           style: TextStyle(
-            color: isDanger ? Colors.red : (isSpecial ? const Color(0xFFB87864) : const Color(0xFF36312E)),
+            color: isDanger ? Colors.red : (isSpecial ? const Color(0xFFB87864) : AppColors.text(context)),
             fontSize: 13,
             fontWeight: isSpecial ? FontWeight.bold : FontWeight.w600,
           ),

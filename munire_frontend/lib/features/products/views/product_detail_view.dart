@@ -22,7 +22,6 @@ class _ProductDetailViewState extends State<ProductDetailView> {
   final WishlistService _wishlistService = WishlistService();
   final ProductService _productService = ProductService();
   final ReviewService _reviewService = ReviewService();
-  final ImagePicker _picker = ImagePicker();
 
   int _quantity = 1;
   bool _isLoading = false;
@@ -33,11 +32,16 @@ class _ProductDetailViewState extends State<ProductDetailView> {
   bool _isLoadingReviews = true;
   ReviewPermission? _reviewPermission;
 
+  // Çapraz Satış / Önerilen Ürünler
+  List<ProductModel> _relatedProducts = [];
+  bool _isLoadingRelated = true;
+
   @override
   void initState() {
     super.initState();
     _checkIfFavorite();
     _fetchReviews();
+    _fetchRelatedProducts();
   }
 
   Future<void> _fetchReviews() async {
@@ -49,7 +53,6 @@ class _ProductDetailViewState extends State<ProductDetailView> {
       avg = sum / reviews.length;
     }
 
-    // Kullanıcının yorum yapma yetkisini kontrol et
     ReviewPermission? permission;
     try {
       permission = await _reviewService.canUserReview(widget.product.id);
@@ -65,12 +68,29 @@ class _ProductDetailViewState extends State<ProductDetailView> {
     }
   }
 
+  Future<void> _fetchRelatedProducts() async {
+    try {
+      final list = await _productService.getProductsByCategory(widget.product.categoryId);
+      if (mounted) {
+        setState(() {
+          // Mevcut ürünü listeden hariç tut ve 6 tanesini al
+          _relatedProducts = list.where((p) => p.id != widget.product.id).take(6).toList();
+          _isLoadingRelated = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoadingRelated = false);
+    }
+  }
+
   Future<void> _checkIfFavorite() async {
     try {
       List<ProductModel> wishlist = await _wishlistService.getWishlist();
-      setState(() {
-        _isFavorite = wishlist.any((item) => item.id == widget.product.id);
-      });
+      if (mounted) {
+        setState(() {
+          _isFavorite = wishlist.any((item) => item.id == widget.product.id);
+        });
+      }
     } catch (_) {}
   }
 
@@ -84,7 +104,7 @@ class _ProductDetailViewState extends State<ProductDetailView> {
     if (success) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text("Ürün sepetinize eklendi"),
+          content: const Text("Ürün sepetinize eklendi 🌿"),
           backgroundColor: const Color(0xFF839577),
           action: SnackBarAction(
             label: 'Sepete Git',
@@ -106,7 +126,6 @@ class _ProductDetailViewState extends State<ProductDetailView> {
     }
   }
 
-  // --- İNTERAKTİF 5 YILDIZLI YORUM EKLEME PENCERESİ ---
   void _showAddReviewDialog() {
     int selectedRating = 5;
     final TextEditingController commentController = TextEditingController();
@@ -130,8 +149,6 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                 children: [
                   const Text("Ürünümüze verdiğiniz puanı seçiniz:", style: TextStyle(fontSize: 13, color: Colors.grey)),
                   const SizedBox(height: 12),
-
-                  // 5 Sarı Yıldız Seçici
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: List.generate(5, (index) {
@@ -149,12 +166,11 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                     }),
                   ),
                   const SizedBox(height: 12),
-
                   TextField(
                     controller: commentController,
                     maxLines: 3,
                     decoration: InputDecoration(
-                      hintText: "Ürün hakkındaki düşüncelerinizi yazın (isteğe bağlı)...",
+                      hintText: "Ürün hakkındaki düşüncelerinizi yazın...",
                       filled: true,
                       fillColor: const Color(0xFFF4F1EA),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
@@ -174,7 +190,7 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                       await _reviewService.addReview(widget.product.id, selectedRating, commentController.text.trim());
                       if (!mounted) return;
                       Navigator.pop(context);
-                      _fetchReviews(); // Yorumları canlı yenile
+                      _fetchReviews();
                       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Yorumunuz başarıyla iletildi! ⭐"), backgroundColor: Color(0xFF839577)));
                     } catch (e) {
                       if (!mounted) return;
@@ -198,11 +214,11 @@ class _ProductDetailViewState extends State<ProductDetailView> {
       body: Stack(
         children: [
           SingleChildScrollView(
-            padding: const EdgeInsets.only(bottom: 100),
+            padding: const EdgeInsets.only(bottom: 110),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // DEV OVAL GÖRSEL
+                // GÖRSEL
                 Stack(
                   children: [
                     Container(
@@ -258,7 +274,7 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                       ),
                       const SizedBox(height: 6),
 
-                      // YILDIZLI ORTALAMA PUAN KARTI
+                      // PUAN KARTI
                       Row(
                         children: [
                           Row(
@@ -311,14 +327,80 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                       ),
                       const SizedBox(height: 24),
 
-                      // --- YORUMLAR BAŞLIĞI VE YORUM YAP BUTONU ---
-                      // YORUMLAR BAŞLIĞI VE DURUMA GÖRE BUTON
+                      // --- BİRLİKTE İYİ GİDER / ÇAPRAZ SATIŞ KISMI ---
+                      if (!_isLoadingRelated && _relatedProducts.isNotEmpty) ...[
+                        const Divider(height: 30),
+                        const Row(
+                          children: [
+                            Icon(Icons.auto_awesome, color: Color(0xFF839577), size: 18),
+                            SizedBox(width: 8),
+                            Text(
+                              "Birlikte İyi Gider 🌿",
+                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF36312E), fontFamily: 'Serif'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          height: 180,
+                          child: ListView.builder(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: _relatedProducts.length,
+                            itemBuilder: (context, index) {
+                              final item = _relatedProducts[index];
+                              final imgUrl = item.images.isNotEmpty ? '${ApiConstants.baseUrl}${item.images[0]}' : null;
+
+                              return GestureDetector(
+                                onTap: () {
+                                  Navigator.pushReplacement(
+                                    context,
+                                    MaterialPageRoute(builder: (_) => ProductDetailView(product: item)),
+                                  );
+                                },
+                                child: Container(
+                                  width: 130,
+                                  margin: const EdgeInsets.only(right: 12),
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(18),
+                                    boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 6)],
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: ClipRRect(
+                                          borderRadius: BorderRadius.circular(14),
+                                          child: Container(
+                                            color: const Color(0xFFF4F1EA),
+                                            width: double.infinity,
+                                            child: imgUrl != null
+                                                ? Image.network(imgUrl, fit: BoxFit.cover, errorBuilder: (c, e, s) => const Icon(Icons.spa, color: Color(0xFF839577)))
+                                                : const Icon(Icons.spa, color: Color(0xFF839577)),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                                      const SizedBox(height: 2),
+                                      Text("₺${item.price.toStringAsFixed(0)}", style: const TextStyle(color: Color(0xFF839577), fontWeight: FontWeight.bold, fontSize: 13)),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+
+                      const Divider(height: 36),
+
+                      // YORUMLAR BAŞLIĞI
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           const Text("Müşteri Yorumları", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF36312E))),
-
-                          // Satın alan ve henüz yorum yapmamış kullanıcılara "Değerlendir" butonu göster
                           if (_reviewPermission != null && _reviewPermission!.canReview)
                             TextButton.icon(
                               style: TextButton.styleFrom(padding: EdgeInsets.zero),
@@ -362,10 +444,10 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                                   children: [
                                     Row(
                                       children: [
-                                        CircleAvatar(
+                                        const CircleAvatar(
                                           radius: 12,
-                                          backgroundColor: const Color(0xFFF4F1EA),
-                                          child: const Icon(Icons.person, size: 14, color: Color(0xFF839577)),
+                                          backgroundColor: Color(0xFFF4F1EA),
+                                          child: Icon(Icons.person, size: 14, color: Color(0xFF839577)),
                                         ),
                                         const SizedBox(width: 8),
                                         const Text("Kullanıcı", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF36312E))),
@@ -414,7 +496,9 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
                   ),
                   onPressed: widget.product.stock > 0 && !_isLoading ? _addToCart : null,
-                  child: _isLoading ? const CircularProgressIndicator(color: Colors.white) : const Text("Sepete Ekle", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                  child: _isLoading
+                      ? const CircularProgressIndicator(color: Colors.white)
+                      : const Text("Sepete Ekle", style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
                 ),
               ),
             ),

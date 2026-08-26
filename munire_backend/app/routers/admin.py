@@ -79,3 +79,12 @@ def update_order_status(
     db.commit()
     db.refresh(order)
     return order
+
+# Admin Kullanıcı Listesi (Kişi bazlı bildirim ve kupon için)
+@router.get("/users")
+def get_all_users(
+    db: Session = Depends(database.get_db),
+    current_user: models.User = Depends(auth_jwt.get_current_admin_user),
+):
+    users = db.query(models.User).all()
+    return [{"id": u.id, "email": u.email, "name": f"{u.first_name} {u.last_name}"} for u in users]

@@ -146,6 +146,11 @@ class Product(Base):
     stock = Column(Integer, default=0)
     category_id = Column(Integer, ForeignKey("categories.id"))
 
+
+    is_flash_sale = Column(Boolean, default=False)
+    flash_sale_end = Column(DateTime(timezone=True), nullable=True)
+    flash_sale_title = Column(String, default="GÜNÜN FIRSATI ⏳")
+
     # İlişkiler
     category = relationship("Category", back_populates="products")
     images = relationship("ProductImage", back_populates="product", cascade="all, delete-orphan")

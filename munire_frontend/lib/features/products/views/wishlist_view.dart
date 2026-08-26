@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../services/wishlist_service.dart';
 import '../../products/models/product_model.dart';
 import '../../products/views/product_detail_view.dart';
+import '../../../core/theme/theme_provider.dart';
 
 class WishlistView extends StatefulWidget {
   const WishlistView({Key? key}) : super(key: key);
@@ -24,27 +25,34 @@ class _WishlistViewState extends State<WishlistView> {
   Future<void> _fetchWishlist() async {
     setState(() => _isLoading = true);
     List<ProductModel> items = await _wishlistService.getWishlist();
-    setState(() {
-      _wishlistItems = items;
-      _isLoading = false;
-    });
+    if (mounted) {
+      setState(() {
+        _wishlistItems = items;
+        _isLoading = false;
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppColors.isDark(context);
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F6F1),
+      backgroundColor: AppColors.bg(context),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        leading: IconButton(icon: const Icon(Icons.arrow_back, color: Color(0xFF36312E)), onPressed: () => Navigator.pop(context)),
-        title: const Text("My Wishlist", style: TextStyle(color: Color(0xFF36312E), fontWeight: FontWeight.bold)),
+        leading: IconButton(
+          icon: Icon(Icons.arrow_back, color: AppColors.text(context)),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: Text("Favorilerim", style: TextStyle(color: AppColors.text(context), fontWeight: FontWeight.bold)),
         centerTitle: true,
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(color: Color(0xFF839577)))
           : _wishlistItems.isEmpty
-          ? const Center(child: Text("Henüz favorilere ürün eklemediniz. 🌿", style: TextStyle(color: Color(0xFF706B65), fontSize: 15)))
+          ? Center(child: Text("Henüz favorilere ürün eklemediniz. 🌿", style: TextStyle(color: AppColors.subtext(context), fontSize: 15)))
           : ListView.builder(
         padding: const EdgeInsets.all(20),
         itemCount: _wishlistItems.length,
@@ -53,16 +61,16 @@ class _WishlistViewState extends State<WishlistView> {
           return Container(
             margin: const EdgeInsets.only(bottom: 12),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.card(context),
               borderRadius: BorderRadius.circular(20),
-              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 8)],
+              boxShadow: [BoxShadow(color: Colors.black.withOpacity(isDark ? 0.2 : 0.02), blurRadius: 8)],
             ),
             child: ListTile(
               leading: CircleAvatar(
-                backgroundColor: const Color(0xFFF4F1EA),
+                backgroundColor: isDark ? const Color(0xFF283029) : const Color(0xFFF4F1EA),
                 child: const Icon(Icons.spa_outlined, color: Color(0xFF839577)),
               ),
-              title: Text(product.name, style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF36312E))),
+              title: Text(product.name, style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.text(context))),
               subtitle: Text("₺${product.price.toStringAsFixed(2)}", style: const TextStyle(color: Color(0xFF839577), fontWeight: FontWeight.bold)),
               trailing: IconButton(
                 icon: const Icon(Icons.favorite, color: Colors.redAccent),

@@ -1,22 +1,20 @@
+import os
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
 
-# SQLite veritabanı dosyasının oluşturulacağı URL
-SQLALCHEMY_DATABASE_URL = "sqlite:///./ecommerce.db"
+# Railway PostgreSQL URL'ini ortam değişkeninden çeker, yerelde ise SQLite kullanır:
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./ecommerce.db")
 
-# Engine, veritabanı ile iletişimi sağlar. 
-# check_same_thread=False sadece SQLite için gereklidir.
-engine = create_engine(
-    SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False}
-)
+# Railway postgres:// verirse SQLAlchemy postgresql:// bekler:
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
 
-# Her işlemde kullanılacak veritabanı oturumu
+connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+
+engine = create_engine(DATABASE_URL, connect_args=connect_args)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-
-# Tablo modellerimizi türeteceğimiz temel sınıf
 Base = declarative_base()
 
-# Veritabanı oturumunu yönetmek için bağımlılık fonksiyonu
 def get_db():
     db = SessionLocal()
     try:

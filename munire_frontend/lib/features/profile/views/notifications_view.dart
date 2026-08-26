@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import '../../../../core/network/dio_client.dart';
+import '../../../core/network/dio_client.dart';
+import '../../../core/theme/theme_provider.dart';
 
 class NotificationsView extends StatefulWidget {
   const NotificationsView({Key? key}) : super(key: key);
@@ -43,22 +44,31 @@ class _NotificationsViewState extends State<NotificationsView> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppColors.isDark(context);
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F6F1),
+      backgroundColor: AppColors.bg(context),
       appBar: AppBar(
-        title: const Text("Bildirimlerim", style: TextStyle(color: Color(0xFF36312E), fontWeight: FontWeight.bold)),
+        title: Text("Bildirimlerim", style: TextStyle(color: AppColors.text(context), fontWeight: FontWeight.bold)),
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF36312E)),
+          icon: Icon(Icons.arrow_back, color: AppColors.text(context)),
           onPressed: () => Navigator.pop(context),
         ),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(color: Color(0xFF839577)))
           : _notifications.isEmpty
-          ? const Center(
-        child: Text("Henüz bir bildiriminiz yok 🌿", style: TextStyle(color: Colors.grey, fontSize: 15)),
+          ? Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.notifications_off_outlined, size: 64, color: AppColors.subtext(context)),
+            const SizedBox(height: 12),
+            Text("Henüz bir bildiriminiz yok.", style: TextStyle(color: AppColors.subtext(context), fontSize: 15)),
+          ],
+        ),
       )
           : RefreshIndicator(
         onRefresh: _fetchNotifications,
@@ -68,31 +78,40 @@ class _NotificationsViewState extends State<NotificationsView> {
           itemBuilder: (context, index) {
             final notif = _notifications[index];
             final bool isRead = notif['is_read'] ?? false;
-            return Card(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              elevation: 0,
-              color: isRead ? Colors.white : const Color(0xFFF0F5EC),
+
+            return Container(
               margin: const EdgeInsets.only(bottom: 12),
-              child: ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                leading: CircleAvatar(
-                  backgroundColor: const Color(0xFF839577).withOpacity(0.15),
-                  child: const Icon(Icons.notifications_active, color: Color(0xFF839577)),
-                ),
-                title: Text(
-                  notif['title'] ?? '',
-                  style: TextStyle(
-                    fontWeight: isRead ? FontWeight.w600 : FontWeight.bold,
-                    color: const Color(0xFF36312E),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.card(context),
+                borderRadius: BorderRadius.circular(20),
+                border: isRead ? null : Border.all(color: const Color(0xFF839577).withOpacity(0.5)),
+                boxShadow: [BoxShadow(color: Colors.black.withOpacity(isDark ? 0.2 : 0.02), blurRadius: 8, offset: const Offset(0, 3))],
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  CircleAvatar(
+                    backgroundColor: isRead ? (isDark ? Colors.white12 : const Color(0xFFF4F1EA)) : const Color(0xFF839577).withOpacity(0.2),
+                    child: Icon(Icons.notifications_active, color: isRead ? Colors.grey : const Color(0xFF839577), size: 20),
                   ),
-                ),
-                subtitle: Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(notif['message'] ?? '', style: TextStyle(color: Colors.grey[700], fontSize: 13)),
-                ),
-                onTap: () {
-                  if (!isRead) _markRead(notif['id']);
-                },
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(notif['title'] ?? '', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.text(context))),
+                        const SizedBox(height: 4),
+                        Text(notif['message'] ?? '', style: TextStyle(fontSize: 12, color: AppColors.subtext(context), height: 1.4)),
+                      ],
+                    ),
+                  ),
+                  if (!isRead)
+                    IconButton(
+                      icon: const Icon(Icons.check_circle_outline, color: Color(0xFF839577), size: 20),
+                      onPressed: () => _markRead(notif['id']),
+                    ),
+                ],
               ),
             );
           },

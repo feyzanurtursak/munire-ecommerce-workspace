@@ -1,4 +1,4 @@
-package com.example.munire_frontend
+package com.munirehatun.app
 
 import io.flutter.embedding.android.FlutterActivity
 
