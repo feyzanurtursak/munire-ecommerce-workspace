@@ -262,7 +262,7 @@ class _CouponManagementTabState extends State<_CouponManagementTab> {
 }
 
 // ==========================================
-// TAB 2: FİYAT İNDİRİMİ
+// TAB 2: FİYAT İNDİRİMİ (NET TL GİRİŞLİ)
 // ==========================================
 class _PriceDiscountTab extends StatefulWidget {
   const _PriceDiscountTab();
@@ -291,40 +291,90 @@ class _PriceDiscountTabState extends State<_PriceDiscountTab> {
   }
 
   void _showSingleDiscountDialog(ProductModel product) {
-    final discountCtrl = TextEditingController();
+    final newPriceCtrl = TextEditingController(text: product.price.toStringAsFixed(2));
+    final oldPriceCtrl = TextEditingController(text: (product.oldPrice != null && product.oldPrice! > 0 ? product.oldPrice! : product.price).toStringAsFixed(2));
+
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.card(context),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: Text("${product.name} İndirimi", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.text(context))),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
+        title: Row(
           children: [
-            Text("Şu anki Fiyat: ₺${product.price.toStringAsFixed(2)}", style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF839577))),
-            const SizedBox(height: 12),
-            TextField(controller: discountCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: "İndirim Yüzdesi (%)", filled: true)),
+            const Icon(Icons.price_change_outlined, color: Color(0xFF839577)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                "${product.name} Fiyatı",
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.text(context)),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ],
         ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                "Mevcut Satış Fiyatı: ₺${product.price.toStringAsFixed(2)}",
+                style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF839577)),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: newPriceCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: "Yeni İndirimli Fiyat (₺)",
+                  hintText: "Örn: 180.00",
+                  prefixIcon: Icon(Icons.sell_outlined, color: Color(0xFF839577)),
+                  filled: true,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: oldPriceCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: "Üstü Çizilecek Eski Fiyat (₺)",
+                  hintText: "Örn: 240.00",
+                  prefixIcon: Icon(Icons.money_off_outlined, color: Colors.grey),
+                  filled: true,
+                ),
+              ),
+            ],
+          ),
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text("İptal", style: TextStyle(color: AppColors.subtext(context)))),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text("İptal", style: TextStyle(color: AppColors.subtext(context))),
+          ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF839577)),
             onPressed: () async {
-              final pct = double.tryParse(discountCtrl.text.trim());
-              if (pct == null || pct <= 0 || pct >= 100) return;
-              final newPrice = product.price * (1 - (pct / 100));
+              final newP = double.tryParse(newPriceCtrl.text.trim());
+              final oldP = double.tryParse(oldPriceCtrl.text.trim());
+              if (newP == null || newP <= 0) return;
+
               try {
-                await _adminService.updateProductPrice(product.id, price: newPrice, oldPrice: product.price);
+                await _adminService.updateProductPrice(
+                  product.id,
+                  price: newP,
+                  oldPrice: (oldP != null && oldP > 0) ? oldP : null,
+                );
                 if (!mounted) return;
                 Navigator.pop(ctx);
                 _fetchProducts();
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Fiyat güncellendi! 🌿")));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text("\"${product.name}\" fiyatı ₺${newP.toStringAsFixed(2)} olarak güncellendi! 🌿")),
+                );
               } catch (e) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("$e"), backgroundColor: Colors.red));
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Hata: $e"), backgroundColor: Colors.red));
               }
             },
-            child: const Text("Uygula", style: TextStyle(color: Colors.white)),
+            child: const Text("Fiyatı Kaydet", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -343,6 +393,8 @@ class _PriceDiscountTabState extends State<_PriceDiscountTab> {
         itemCount: _products.length,
         itemBuilder: (context, index) {
           final product = _products[index];
+          final hasDiscount = product.oldPrice != null && product.oldPrice! > product.price;
+
           return Container(
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(14),
@@ -359,15 +411,26 @@ class _PriceDiscountTabState extends State<_PriceDiscountTab> {
                     children: [
                       Text(product.name, style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.text(context))),
                       const SizedBox(height: 4),
-                      Text("₺${product.price.toStringAsFixed(2)}", style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF839577))),
+                      Row(
+                        children: [
+                          Text("₺${product.price.toStringAsFixed(2)}", style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF839577))),
+                          if (hasDiscount) ...[
+                            const SizedBox(width: 8),
+                            Text(
+                              "₺${product.oldPrice!.toStringAsFixed(2)}",
+                              style: const TextStyle(fontSize: 12, decoration: TextDecoration.lineThrough, color: Colors.grey),
+                            ),
+                          ],
+                        ],
+                      ),
                     ],
                   ),
                 ),
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF839577), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
                   onPressed: () => _showSingleDiscountDialog(product),
-                  icon: const Icon(Icons.percent, size: 16, color: Colors.white),
-                  label: const Text("İndirim Yap", style: TextStyle(color: Colors.white, fontSize: 12)),
+                  icon: const Icon(Icons.edit_outlined, size: 16, color: Colors.white),
+                  label: const Text("Fiyatı Değiştir", style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
                 ),
               ],
             ),
