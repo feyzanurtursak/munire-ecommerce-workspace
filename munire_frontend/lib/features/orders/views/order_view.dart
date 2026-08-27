@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../../core/network/dio_client.dart';
 import '../services/order_service.dart';
@@ -52,6 +53,11 @@ class _OrderViewState extends State<OrderView> {
   List<dynamic> _cartItems = [];
   double _subTotal = 0.0;
   String _registeredEmail = "";
+
+  // Banka Bilgileri (Havale/EFT İçin)
+  final String _bankName = "Ziraat Bankası";
+  final String _accountHolder = "Münire Hatun Doğal Yaşam";
+  final String _iban = "TR66 0001 0000 0000 0000 0000 01";
 
   double get _shippingFee => _subTotal >= 300.0 ? 0.0 : 49.90;
   double get _finalTotal => _subTotal + _shippingFee;
@@ -183,7 +189,7 @@ class _OrderViewState extends State<OrderView> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                "Sipariş güvenliğiniz için onay kodu oluşturuldu:\n\n🔑 Doğrulama Kodu: $generatedOtp",
+                "Sipariş güvenliğiniz için 4 haneli doğrulama kodunuz:\n\n🔑 Doğrulama Kodu: $generatedOtp",
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 14, color: AppColors.text(context)),
               ),
@@ -263,7 +269,11 @@ class _OrderViewState extends State<OrderView> {
         ? "${_savedAddresses[_selectedSavedAddressIndex!]['address']} ${_savedAddresses[_selectedSavedAddressIndex!]['district']}/${_savedAddresses[_selectedSavedAddressIndex!]['city']}"
         : "${_fullAddressController.text.trim()} ${_districtController.text.trim()}/${_cityController.text.trim()}";
 
-    String paymentName = _selectedPaymentMethod == 'credit_card' ? 'Kredi Kartı' : _selectedPaymentMethod == 'cash_on_delivery' ? 'Kapıda Ödeme' : 'Havale/EFT';
+    String paymentName = _selectedPaymentMethod == 'credit_card'
+        ? 'Kredi / Banka Kartı (Online Sanal POS)'
+        : _selectedPaymentMethod == 'cash_on_delivery'
+        ? 'Kapıda Ödeme (Nakit/Kart)'
+        : 'Banka Havalesi / EFT';
 
     String formattedAddress = '''
 [$addrTitle] Alıcı: $fullName (Tel: $phone)
@@ -281,7 +291,16 @@ Sipariş Notunuz: ${_noteController.text.trim().isEmpty ? 'Yok' : _noteControlle
 
       Navigator.pushAndRemoveUntil(
         context,
-        MaterialPageRoute(builder: (_) => OrderSuccessView(orderId: order.id, totalAmount: _finalTotal)),
+        MaterialPageRoute(
+          builder: (_) => OrderSuccessView(
+            orderId: order.id,
+            totalAmount: _finalTotal,
+            paymentMethod: _selectedPaymentMethod,
+            bankName: _bankName,
+            accountHolder: _accountHolder,
+            iban: _iban,
+          ),
+        ),
             (route) => false,
       );
     } catch (e) {
@@ -390,10 +409,11 @@ Sipariş Notunuz: ${_noteController.text.trim().isEmpty ? 'Yok' : _noteControlle
                     // 2. ÖDEME YÖNTEMİ
                     _buildSectionTitle("2. Ödeme Yöntemi"),
                     const SizedBox(height: 10),
-                    _buildPaymentMethodOption('credit_card', 'Kredi / Banka Kartı', Icons.credit_card),
-                    _buildPaymentMethodOption('cash_on_delivery', 'Kapıda Ödeme (Nakit/Kart)', Icons.local_shipping_outlined),
-                    _buildPaymentMethodOption('bank_transfer', 'Banka Havalesi / EFT', Icons.account_balance_outlined),
+                    _buildPaymentMethodOption('credit_card', 'Kredi / Banka Kartı (Sanal POS 🔒)', Icons.credit_card),
+                    _buildPaymentMethodOption('cash_on_delivery', 'Kapıda Ödeme (Nakit / Kart 🚚)', Icons.local_shipping_outlined),
+                    _buildPaymentMethodOption('bank_transfer', 'Banka Havalesi / EFT (IBAN 🏦)', Icons.account_balance_outlined),
 
+                    // A. KREDİ KARTI KUTUSU
                     if (_selectedPaymentMethod == 'credit_card') ...[
                       const SizedBox(height: 14),
                       if (_savedCards.isNotEmpty) ...[
@@ -452,6 +472,84 @@ Sipariş Notunuz: ${_noteController.text.trim().isEmpty ? 'Yok' : _noteControlle
                           ],
                         ),
                       ],
+                    ],
+
+                    // B. KAPIDA ÖDEME BİLGİ KUTUSU
+                    if (_selectedPaymentMethod == 'cash_on_delivery') ...[
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF839577).withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: const Color(0xFF839577).withOpacity(0.3)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.local_shipping, color: Color(0xFF839577), size: 28),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                "Siparişiniz kapınıza geldiğinde nakit veya kredi kartınızla kuryeye güvenle ödeme yapabilirsiniz.",
+                                style: TextStyle(fontSize: 13, color: AppColors.text(context), height: 1.4),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+
+                    // C. HAVALE / EFT IBAN KUTUSU
+                    if (_selectedPaymentMethod == 'bank_transfer') ...[
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: AppColors.card(context),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: const Color(0xFF839577), width: 1.5),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(Icons.account_balance, color: Color(0xFF839577)),
+                                const SizedBox(width: 8),
+                                Text("Münire Hatun Banka Bilgileri", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.text(context))),
+                              ],
+                            ),
+                            const Divider(height: 20),
+                            Text("Banka: $_bankName", style: TextStyle(fontSize: 13, color: AppColors.text(context))),
+                            const SizedBox(height: 4),
+                            Text("Alıcı: $_accountHolder", style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.text(context))),
+                            const SizedBox(height: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                              decoration: BoxDecoration(color: AppColors.chipBg(context), borderRadius: BorderRadius.circular(10)),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(_iban, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, letterSpacing: 0.5, color: Color(0xFF839577))),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(Icons.copy, size: 18, color: Color(0xFF839577)),
+                                    onPressed: () {
+                                      Clipboard.setData(ClipboardData(text: _iban));
+                                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("IBAN panoya kopyalandı! 📋")));
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              "💡 Lütfen havale/EFT açıklamasına Alıcı Ad-Soyad bilginizi yazınız.",
+                              style: TextStyle(fontSize: 12, color: AppColors.subtext(context)),
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
 
                     const SizedBox(height: 20),
