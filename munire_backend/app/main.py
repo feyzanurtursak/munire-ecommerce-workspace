@@ -3,7 +3,7 @@ from fastapi import FastAPI, Request
 from sqlalchemy import text
 from . import models
 from .database import engine, SessionLocal
-from .routers import auth, cart, categories, order, products, reviews, wishlist, admin, coupons, profile, notification 
+from .routers import auth, cart, categories, order, products, reviews, wishlist, admin, coupons, profile, notification, payment
 from fastapi.responses import JSONResponse
 from .utils import logger
 from fastapi.staticfiles import StaticFiles
@@ -58,6 +58,7 @@ app.include_router(admin.router)
 app.include_router(coupons.router)
 app.include_router(profile.router)
 app.include_router(notification.router)
+app.include_router(payment.router)
 
 @app.get("/")
 def read_root():
