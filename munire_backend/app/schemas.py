@@ -209,6 +209,9 @@ class ProductUpdate(BaseModel):
     old_price: Optional[float] = None
     stock: Optional[int] = None
     category_id: Optional[int] = None
+    image_url: Optional[str] = None
+
+
 
 class NotificationCreate(BaseModel):
     title: str

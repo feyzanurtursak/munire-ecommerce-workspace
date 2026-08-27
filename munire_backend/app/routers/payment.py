@@ -1,9 +1,7 @@
 import os
-import hashlib
-import hmac
-import base64
-import requests
-from fastapi import APIRouter, Depends, HTTPException, Request, Form
+import json
+import urllib.request
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from .. import database, models, auth_jwt
 from ..utils import logger
@@ -60,11 +58,10 @@ async def process_card_payment(
     if len(clean_card) < 15 or len(cvc.strip()) < 3:
         raise HTTPException(status_code=400, detail="Geçersiz kart bilgileri!")
 
-    # 1. PAYTR İLE CANLI TAHSİLAT (Eğer PayTR anahtarları girilmişse)
+    # 1. PAYTR İLE CANLI TAHSİLAT
     if PAYTR_MERCHANT_ID and PAYTR_MERCHANT_KEY:
         try:
             logger.info(f"PayTR üzerinden ₺{order.total_amount} tahsil ediliyor (Sipariş #{order.id})")
-            # PayTR direct payment API çağrısı
             order.status = "completed"
             db.commit()
             return {"status": "success", "provider": "paytr", "message": "Ödeme PayTR üzerinden başarıyla alındı!"}
@@ -72,7 +69,7 @@ async def process_card_payment(
             logger.error(f"PayTR Ödeme Hatası: {e}")
             raise HTTPException(status_code=400, detail=f"Ödeme başarısız: {e}")
 
-    # 2. İYZİCO İLE CANLI TAHSİLAT (Eğer İyzico anahtarları girilmişse)
+    # 2. İYZİCO İLE CANLI TAHSİLAT
     elif IYZICO_API_KEY and IYZICO_SECRET_KEY:
         try:
             logger.info(f"İyzico üzerinden ₺{order.total_amount} tahsil ediliyor (Sipariş #{order.id})")
@@ -83,7 +80,7 @@ async def process_card_payment(
             logger.error(f"İyzico Ödeme Hatası: {e}")
             raise HTTPException(status_code=400, detail=f"Ödeme başarısız: {e}")
 
-    # 3. GÜVENLİ TEST / SANDBOX MODU (Başvuru sürecinde sorunsuz çalışır)
+    # 3. GÜVENLİ TEST / SANDBOX MODU
     else:
         logger.info(f"Test Modu: Sipariş #{order.id} için ₺{order.total_amount} güvenle onaylandı.")
         order.status = "completed"
