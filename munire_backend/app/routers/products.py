@@ -224,6 +224,13 @@ def update_product(
         product.stock = product_data.stock
     if product_data.category_id is not None:
         product.category_id = product_data.category_id
+    if product_data.image_url:
+        existing_img = db.query(models.ProductImage).filter(models.ProductImage.product_id == product.id).first()
+        if existing_img:
+            existing_img.image_url = product_data.image_url
+        else:
+            db.add(models.ProductImage(product_id=product.id, image_url=product_data.image_url))
+
 
     db.commit()
     db.refresh(product)

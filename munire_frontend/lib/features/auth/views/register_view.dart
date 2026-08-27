@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../service/auth_service.dart';
+import '../../../core/theme/theme_provider.dart';
 
 class RegisterView extends StatefulWidget {
   const RegisterView({Key? key}) : super(key: key);
@@ -17,64 +18,76 @@ class _RegisterViewState extends State<RegisterView> {
   final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _passwordConfirmController = TextEditingController();
 
-  // Onay kutularının durumları
+  bool _obscurePassword = true;
+  bool _obscureConfirmPassword = true;
   bool _kvkkAccepted = false;
-  bool _commercialAccepted = false;
   bool _isLoading = false;
 
   void _handleRegister() async {
-    // Validasyonlar
-    if (_firstNameController.text.isEmpty ||
-        _lastNameController.text.isEmpty ||
-        _emailController.text.isEmpty ||
-        _passwordController.text.isEmpty) {
+    final fName = _firstNameController.text.trim();
+    final lName = _lastNameController.text.trim();
+    final email = _emailController.text.trim();
+    final pwd = _passwordController.text.trim();
+    final pwdConfirm = _passwordConfirmController.text.trim();
+
+    if (fName.isEmpty || lName.isEmpty || email.isEmpty || pwd.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("Lütfen tüm alanları doldurun.")),
       );
       return;
     }
 
-    if (_passwordController.text != _passwordConfirmController.text) {
+    // 🔒 GÜÇLÜ ŞİFRE KONTROLÜ
+    if (pwd.length < 8) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Şifreler birbiriyle eşleşmiyor!")),
+        const SnackBar(content: Text("Şifreniz en az 8 karakter uzunluğunda olmalıdır!"), backgroundColor: Colors.redAccent),
+      );
+      return;
+    }
+
+    if (!RegExp(r'[A-Za-z]').hasMatch(pwd) || !RegExp(r'[0-9]').hasMatch(pwd)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Şifreniz en az bir harf ve bir rakam içermelidir!"), backgroundColor: Colors.redAccent),
+      );
+      return;
+    }
+
+    if (pwd != pwdConfirm) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Şifreler birbiriyle eşleşmiyor!"), backgroundColor: Colors.redAccent),
       );
       return;
     }
 
     if (!_kvkkAccepted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Kayıt olmak için KVKK metnini onaylamalısınız.")),
+        const SnackBar(content: Text("Kayıt olmak için KVKK ve Gizlilik Sözleşmesini onaylamalısınız.")),
       );
       return;
     }
 
-    setState(() {
-      _isLoading = true;
-    });
+    setState(() => _isLoading = true);
 
-    // AuthService içerisindeki register metoduna yeni alanları gönderiyoruz
     bool success = await _authService.register(
-      firstName: _firstNameController.text.trim(),
-      lastName: _lastNameController.text.trim(),
-      email: _emailController.text.trim(),
-      password: _passwordController.text.trim(),
-      passwordConfirm: _passwordConfirmController.text.trim(),
+      firstName: fName,
+      lastName: lName,
+      email: email,
+      password: pwd,
+      passwordConfirm: pwdConfirm,
     );
 
-    setState(() {
-      _isLoading = false;
-    });
+    setState(() => _isLoading = false);
 
     if (success) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Kayıt başarılı! Giriş yapabilirsiniz.")),
+        const SnackBar(content: Text("Kayıt başarılı! Giriş yapabilirsiniz. 🌿"), backgroundColor: Color(0xFF839577)),
       );
-      Navigator.pop(context); // Giriş ekranına geri dön
+      Navigator.pop(context);
     } else {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Kayıt başarısız. Bilgilerinizi kontrol edin.")),
+        const SnackBar(content: Text("Kayıt başarısız. Lütfen bilgilerinizi kontrol edin."), backgroundColor: Colors.redAccent),
       );
     }
   }
@@ -82,12 +95,12 @@ class _RegisterViewState extends State<RegisterView> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF9F6F0),
+      backgroundColor: AppColors.bg(context),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF2C402E)),
+          icon: Icon(Icons.arrow_back, color: AppColors.text(context)),
           onPressed: () => Navigator.pop(context),
         ),
       ),
@@ -97,126 +110,132 @@ class _RegisterViewState extends State<RegisterView> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Text(
+              const Icon(Icons.spa_outlined, size: 54, color: Color(0xFF839577)),
+              const SizedBox(height: 12),
+              Text(
                 "Aramıza Katılın",
-                style: TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF2C402E),
-                ),
+                style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: AppColors.text(context)),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                "Münire Hatun Doğal Ürünler Dünyası",
+                style: TextStyle(fontSize: 14, color: AppColors.subtext(context)),
               ),
               const SizedBox(height: 24),
 
-              // Ad
-              TextField(
-                controller: _firstNameController,
-                decoration: _inputDecoration("Ad"),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _firstNameController,
+                      decoration: InputDecoration(
+                        labelText: "Ad",
+                        filled: true,
+                        fillColor: AppColors.chipBg(context),
+                        prefixIcon: const Icon(Icons.person_outline, color: Color(0xFF839577)),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextField(
+                      controller: _lastNameController,
+                      decoration: InputDecoration(
+                        labelText: "Soyad",
+                        filled: true,
+                        fillColor: AppColors.chipBg(context),
+                        prefixIcon: const Icon(Icons.person_outline, color: Color(0xFF839577)),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+                      ),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 16),
 
-              // Soyad
-              TextField(
-                controller: _lastNameController,
-                decoration: _inputDecoration("Soyad"),
-              ),
-              const SizedBox(height: 16),
-
-              // E-posta
               TextField(
                 controller: _emailController,
                 keyboardType: TextInputType.emailAddress,
-                decoration: _inputDecoration("E-posta"),
+                decoration: InputDecoration(
+                  labelText: "E-Posta",
+                  filled: true,
+                  fillColor: AppColors.chipBg(context),
+                  prefixIcon: const Icon(Icons.email_outlined, color: Color(0xFF839577)),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+                ),
               ),
               const SizedBox(height: 16),
 
-              // Şifre
               TextField(
                 controller: _passwordController,
-                obscureText: true,
-                decoration: _inputDecoration("Şifre"),
+                obscureText: _obscurePassword,
+                decoration: InputDecoration(
+                  labelText: "Şifre (En az 8 karakter, harf & rakam)",
+                  helperText: "🔒 En az 8 karakter, 1 harf ve 1 rakam içermelidir",
+                  filled: true,
+                  fillColor: AppColors.chipBg(context),
+                  prefixIcon: const Icon(Icons.lock_outline, color: Color(0xFF839577)),
+                  suffixIcon: IconButton(
+                    icon: Icon(_obscurePassword ? Icons.visibility_off : Icons.visibility, color: Colors.grey),
+                    onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                  ),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+                ),
               ),
               const SizedBox(height: 16),
 
-              // Şifre Tekrar
               TextField(
                 controller: _passwordConfirmController,
-                obscureText: true,
-                decoration: _inputDecoration("Şifre Tekrar"),
+                obscureText: _obscureConfirmPassword,
+                decoration: InputDecoration(
+                  labelText: "Şifre Tekrar",
+                  filled: true,
+                  fillColor: AppColors.chipBg(context),
+                  prefixIcon: const Icon(Icons.lock_outline, color: Color(0xFF839577)),
+                  suffixIcon: IconButton(
+                    icon: Icon(_obscureConfirmPassword ? Icons.visibility_off : Icons.visibility, color: Colors.grey),
+                    onPressed: () => setState(() => _obscureConfirmPassword = !_obscureConfirmPassword),
+                  ),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+                ),
               ),
               const SizedBox(height: 16),
 
-              // KVKK Onay Kutusu
-              CheckboxListTile(
-                title: const Text(
-                  "Kişisel verilerimin korunması (KVKK) metnini okudum ve onaylıyorum.",
-                  style: TextStyle(fontSize: 12, color: Color(0xFF4A5D4E)),
-                ),
-                value: _kvkkAccepted,
-                activeColor: const Color(0xFF2C402E),
-                controlAffinity: ListTileControlAffinity.leading,
-                contentPadding: EdgeInsets.zero,
-                onChanged: (value) {
-                  setState(() {
-                    _kvkkAccepted = value ?? false;
-                  });
-                },
+              Row(
+                children: [
+                  Checkbox(
+                    value: _kvkkAccepted,
+                    activeColor: const Color(0xFF839577),
+                    onChanged: (val) => setState(() => _kvkkAccepted = val ?? false),
+                  ),
+                  Expanded(
+                    child: Text(
+                      "KVKK Aydınlatma Metni'ni ve Gizlilik Sözleşmesi'ni okudum, kabul ediyorum.",
+                      style: TextStyle(fontSize: 12, color: AppColors.subtext(context)),
+                    ),
+                  ),
+                ],
               ),
+              const SizedBox(height: 20),
 
-              // Elektronik İleti Onay Kutusu
-              CheckboxListTile(
-                title: const Text(
-                  "Kampanya ve yeniliklerden haberdar olmak için elektronik ticari ileti almayı kabul ediyorum.",
-                  style: TextStyle(fontSize: 12, color: Color(0xFF4A5D4E)),
-                ),
-                value: _commercialAccepted,
-                activeColor: const Color(0xFF2C402E),
-                controlAffinity: ListTileControlAffinity.leading,
-                contentPadding: EdgeInsets.zero,
-                onChanged: (value) {
-                  setState(() {
-                    _commercialAccepted = value ?? false;
-                  });
-                },
-              ),
-              const SizedBox(height: 24),
-
-              // Kayıt Ol Butonu
               SizedBox(
                 width: double.infinity,
                 height: 50,
                 child: ElevatedButton(
-                  onPressed: _isLoading ? null : _handleRegister,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2C402E),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    elevation: 0,
+                    backgroundColor: const Color(0xFF839577),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
                   ),
+                  onPressed: _isLoading ? null : _handleRegister,
                   child: _isLoading
                       ? const CircularProgressIndicator(color: Colors.white)
-                      : const Text(
-                    "Kayıt Ol",
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
+                      : const Text("Kayıt Ol", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
                 ),
               ),
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  InputDecoration _inputDecoration(String label) {
-    return InputDecoration(
-      labelText: label,
-      filled: true,
-      fillColor: Colors.white,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide.none,
       ),
     );
   }
