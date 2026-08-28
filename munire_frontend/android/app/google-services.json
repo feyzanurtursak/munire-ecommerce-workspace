@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "788223986403",
+    "project_id": "munire-hatun",
+    "storage_bucket": "munire-hatun.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:788223986403:android:dd4b070a0ed3aaf43513d6",
+        "android_client_info": {
+          "package_name": "com.munirehatun.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAlqRa5I_2kPmaW2taNP18i-tHw6zCN8g0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
