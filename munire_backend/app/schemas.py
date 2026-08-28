@@ -39,7 +39,8 @@ class ProductResponse(BaseModel):
     price: float
     old_price: Optional[float] = None
     stock: int
-    images: List[ProductImageResponse] = [] # Artık liste dönüyoruz
+    category_id: Optional[int] = None
+    images: List[ProductImageResponse] = []
 
     class Config:
         from_attributes = True
@@ -85,6 +86,42 @@ class PasswordChange(BaseModel):
     new_password: str
 
 
+# --- ADRES ŞEMALARI (BULUT VERİTABANI) ---
+class AddressCreate(BaseModel):
+    title: str = "Evim"
+    full_name: str
+    phone: str
+    city: str
+    district: str
+    full_address: str
+    is_default: Optional[bool] = False
+
+class AddressResponse(BaseModel):
+    id: int
+    user_id: int
+    title: str
+    full_name: str
+    phone: str
+    city: str
+    district: str
+    full_address: str
+    is_default: bool
+    created_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
+# --- MAĞAZA VE KARGO AYARLARI ---
+class StoreSettingsResponse(BaseModel):
+    shipping_fee: float = 49.90
+    free_shipping_min_amount: float = 300.0
+
+class StoreSettingsUpdate(BaseModel):
+    shipping_fee: Optional[float] = None
+    free_shipping_min_amount: Optional[float] = None
+
+
 # --- SEPET ŞEMALARI ---
 class CartItemCreate(BaseModel):
     product_id: int
@@ -116,8 +153,6 @@ class OrderItemResponse(BaseModel):
     product_id: int
     quantity: int
     price: float
-    # Ürünün o anki adını/görselini de dönüyoruz ki Flutter tarafında
-    # "Siparişlerim" ekranında ekstra bir istek atmadan gösterebilelim.
     product: Optional[ProductResponse] = None
 
     class Config:
@@ -143,14 +178,14 @@ class OrderResponse(BaseModel):
         from_attributes = True
 
 class OrderStatusUpdate(BaseModel):
-    status: str  # Beklemede, Hazırlanıyor, Kargoda, Teslim Edildi vb.
+    status: str
     tracking_number: Optional[str] = None
     shipping_company: Optional[str] = None
 
 
 # --- YORUM (REVIEW) ŞEMALARI ---
 class ReviewCreate(BaseModel):
-    rating: int  # 1-5 arası
+    rating: int
     comment: Optional[str] = None
 
 class ReviewResponse(BaseModel):
@@ -181,14 +216,22 @@ class WishlistResponse(BaseModel):
 # --- KUPON ŞEMALARI ---
 class CouponCreate(BaseModel):
     code: str
-    discount_percent: int
+    discount_type: str = "percent"
+    discount_value: float = 0.0
+    discount_percent: Optional[int] = 0
+    min_order_amount: Optional[float] = 0.0
     valid_until: Optional[datetime] = None
+    is_global: Optional[bool] = True
 
 class CouponResponse(BaseModel):
     id: int
     code: str
-    discount_percent: int
-    active: bool
+    discount_type: str = "percent"
+    discount_value: float = 0.0
+    discount_percent: int = 0
+    min_order_amount: float = 0.0
+    is_global: bool = True
+    active: bool = True
     valid_until: Optional[datetime] = None
 
     class Config:
@@ -201,7 +244,6 @@ class ProductPriceUpdate(BaseModel):
     price: Optional[float] = None
     old_price: Optional[float] = None
 
-
 class ProductUpdate(BaseModel):
     name: Optional[str] = None
     desc: Optional[str] = None
@@ -211,12 +253,10 @@ class ProductUpdate(BaseModel):
     category_id: Optional[int] = None
     image_url: Optional[str] = None
 
-
-
 class NotificationCreate(BaseModel):
     title: str
     message: str
-    target_type: str = "all"  # 'all', 'specific_users', 'no_orders', 'with_orders'
+    target_type: str = "all"
     user_ids: Optional[List[int]] = None
 
 class NotificationResponse(BaseModel):

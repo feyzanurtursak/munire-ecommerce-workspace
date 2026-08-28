@@ -358,7 +358,7 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                       Text("Ürün Açıklaması", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.text(context))),
                       const SizedBox(height: 8),
                       Text(
-                        widget.product.description ?? "Bu ürün için detaylı açıklama bulunmamaktadır.",
+                        widget.product.description,
                         style: TextStyle(fontSize: 14, color: AppColors.subtext(context), height: 1.5),
                       ),
 
@@ -468,7 +468,7 @@ class _ProductDetailViewState extends State<ProductDetailView> {
               decoration: BoxDecoration(
                 color: AppColors.card(context),
                 borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-                boxShadow: [BoxShadow(color: Colors.black.withOpacity(isDark ? 0.3 : 0.08), blurRadius: 15, offset: const Offset(0, -4))],
+                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.08), blurRadius: 15, offset: const Offset(0, -4))],
               ),
               child: Row(
                 children: [

@@ -9,6 +9,38 @@ import '../../cart/services/cart_service.dart';
 import 'order_success_view.dart';
 import '../../../core/theme/theme_provider.dart';
 
+// --- KART NUMARASI 4 HANEDE BİR BOŞLUK FORMATLAYICI ---
+class CardNumberInputFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    var text = newValue.text.replaceAll(' ', '');
+    if (text.length > 16) text = text.substring(0, 16);
+    var buffer = StringBuffer();
+    for (int i = 0; i < text.length; i++) {
+      buffer.write(text[i]);
+      var nonZeroIndex = i + 1;
+      if (nonZeroIndex % 4 == 0 && nonZeroIndex != text.length) buffer.write(' ');
+    }
+    return newValue.copyWith(text: buffer.toString(), selection: TextSelection.collapsed(offset: buffer.length));
+  }
+}
+
+// --- KART AY/YIL (AA/YY) EĞİK ÇİZGİ FORMATLAYICI ---
+class CardExpiryInputFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    var text = newValue.text.replaceAll('/', '');
+    if (text.length > 4) text = text.substring(0, 4);
+    var buffer = StringBuffer();
+    for (int i = 0; i < text.length; i++) {
+      buffer.write(text[i]);
+      var nonZeroIndex = i + 1;
+      if (nonZeroIndex == 2 && nonZeroIndex != text.length) buffer.write('/');
+    }
+    return newValue.copyWith(text: buffer.toString(), selection: TextSelection.collapsed(offset: buffer.length));
+  }
+}
+
 class OrderView extends StatefulWidget {
   final String? couponCode;
   const OrderView({super.key, this.couponCode});
@@ -20,11 +52,11 @@ class OrderView extends StatefulWidget {
 class _OrderViewState extends State<OrderView> {
   final OrderService _orderService = OrderService();
   final CartService _cartService = CartService();
+  final DioClient _dioClient = DioClient();
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
 
   // Form Kontrolcüleri
   final TextEditingController _fullNameController = TextEditingController();
-  final TextEditingController _emailController = TextEditingController();
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _cityController = TextEditingController();
   final TextEditingController _districtController = TextEditingController();
@@ -43,7 +75,7 @@ class _OrderViewState extends State<OrderView> {
   bool _saveAddress = true;
   bool _saveCard = false;
 
-  List<Map<String, String>> _savedAddresses = [];
+  List<Map<String, dynamic>> _savedAddresses = [];
   List<Map<String, String>> _savedCards = [];
   int? _selectedSavedAddressIndex;
   int? _selectedSavedCardIndex;
@@ -52,48 +84,62 @@ class _OrderViewState extends State<OrderView> {
   bool _isSubmitting = false;
   List<dynamic> _cartItems = [];
   double _subTotal = 0.0;
+  double _shippingFee = 49.90;
+  double _freeShippingMinAmount = 300.0;
   String _registeredEmail = "";
 
-  // Banka Bilgileri (Havale/EFT İçin)
   final String _bankName = "Ziraat Bankası";
   final String _accountHolder = "Münire Hatun Doğal Yaşam";
   final String _iban = "TR66 0001 0000 0000 0000 0000 01";
 
-  double get _shippingFee => _subTotal >= 300.0 ? 0.0 : 49.90;
-  double get _finalTotal => _subTotal + _shippingFee;
+  double get _calculatedShipping => _subTotal >= _freeShippingMinAmount ? 0.0 : _shippingFee;
+  double get _finalTotal => _subTotal + _calculatedShipping;
 
   @override
   void initState() {
     super.initState();
     _loadCartSummary();
+    _loadStoreSettings();
     _loadSavedUserData();
+  }
+
+  Future<void> _loadStoreSettings() async {
+    try {
+      final res = await _dioClient.dio.get('/profile/store-settings');
+      if (res.statusCode == 200 && res.data != null) {
+        setState(() {
+          _shippingFee = (res.data['shipping_fee'] ?? 49.90).toDouble();
+          _freeShippingMinAmount = (res.data['free_shipping_min_amount'] ?? 300.0).toDouble();
+        });
+      }
+    } catch (_) {}
   }
 
   Future<void> _loadSavedUserData() async {
     try {
-      final dioClient = DioClient();
-      final profileRes = await dioClient.get('/profile/me');
+      final profileRes = await _dioClient.dio.get('/profile/me');
       if (profileRes.statusCode == 200 && profileRes.data != null) {
         _registeredEmail = profileRes.data['email'] ?? "";
         String fName = profileRes.data['first_name'] ?? "";
         String lName = profileRes.data['last_name'] ?? "";
-
         if (_fullNameController.text.isEmpty && (fName.isNotEmpty || lName.isNotEmpty)) {
           _fullNameController.text = "$fName $lName".trim();
         }
-        _emailController.text = _registeredEmail;
       }
 
-      String addrKey = _registeredEmail.isNotEmpty ? 'saved_addresses_$_registeredEmail' : 'user_saved_addresses';
+      // 1. BULUT VERİTABANINDAN ADRESLERİ ÇEK
+      final addrRes = await _dioClient.dio.get('/profile/addresses');
+      if (addrRes.statusCode == 200 && addrRes.data is List) {
+        final List<dynamic> list = addrRes.data;
+        _savedAddresses = list.map((e) => Map<String, dynamic>.from(e)).toList();
+        if (_savedAddresses.isNotEmpty) {
+          _selectedSavedAddressIndex = 0;
+        }
+      }
+
+      // 2. KAYITLI KARTLARI ÇEK
       String cardKey = _registeredEmail.isNotEmpty ? 'saved_cards_$_registeredEmail' : 'user_saved_cards';
-
-      String? addrJson = await _storage.read(key: addrKey);
       String? cardJson = await _storage.read(key: cardKey);
-
-      if (addrJson != null) {
-        List<dynamic> list = jsonDecode(addrJson);
-        _savedAddresses = list.map((e) => Map<String, String>.from(e)).toList();
-      }
       if (cardJson != null) {
         List<dynamic> list = jsonDecode(cardJson);
         _savedCards = list.map((e) => Map<String, String>.from(e)).toList();
@@ -121,10 +167,6 @@ class _OrderViewState extends State<OrderView> {
     }
   }
 
-  bool _isValidEmail(String email) {
-    return RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(email.trim());
-  }
-
   bool _isValidPhone(String phone) {
     String cleanPhone = phone.replaceAll(RegExp(r'\D'), '');
     return cleanPhone.length == 10 || cleanPhone.length == 11;
@@ -148,8 +190,8 @@ class _OrderViewState extends State<OrderView> {
 
     if (_selectedPaymentMethod == 'credit_card' && _selectedSavedCardIndex == null) {
       String cleanCard = _cardNumberController.text.replaceAll(RegExp(r'\D'), '');
-      if (cleanCard.length < 16 || _cardCvcController.text.trim().length < 3) {
-        _showError('Lütfen 16 haneli Kart Numarasını ve 3 haneli CVC kodunu giriniz!');
+      if (cleanCard.length < 16 || _cardCvcController.text.trim().length < 3 || _cardExpiryController.text.trim().length < 5) {
+        _showError('Lütfen 16 haneli Kart Numarasını, Son Kullanma Tarihini (AA/YY) ve 3 haneli CVC kodunu giriniz!');
         return;
       }
     }
@@ -178,11 +220,11 @@ class _OrderViewState extends State<OrderView> {
         return AlertDialog(
           backgroundColor: AppColors.card(context),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-          title: Row(
+          title: const Row(
             children: [
-              const Icon(Icons.mark_email_read_outlined, color: Color(0xFF839577)),
-              const SizedBox(width: 8),
-              Text("Sipariş Onay Kodu", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.text(context))),
+              Icon(Icons.mark_email_read_outlined, color: Color(0xFF839577)),
+              SizedBox(width: 8),
+              Text("Sipariş Onay Kodu", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
             ],
           ),
           content: Column(
@@ -236,18 +278,18 @@ class _OrderViewState extends State<OrderView> {
   Future<void> _submitOrder() async {
     setState(() => _isSubmitting = true);
 
+    // ADRESİ BULUT VERİTABANINA KAYDET
     if (_selectedSavedAddressIndex == null && _saveAddress) {
-      final newAddr = {
-        'title': _addressTitleController.text.trim().isEmpty ? "Evim" : _addressTitleController.text.trim(),
-        'name': _fullNameController.text.trim(),
-        'phone': _phoneController.text.trim(),
-        'city': _cityController.text.trim(),
-        'district': _districtController.text.trim(),
-        'address': _fullAddressController.text.trim(),
-      };
-      _savedAddresses.add(newAddr);
-      String addrKey = _registeredEmail.isNotEmpty ? 'saved_addresses_$_registeredEmail' : 'user_saved_addresses';
-      await _storage.write(key: addrKey, value: jsonEncode(_savedAddresses));
+      try {
+        await _dioClient.dio.post('/profile/addresses', data: {
+          'title': _addressTitleController.text.trim().isEmpty ? "Evim" : _addressTitleController.text.trim(),
+          'full_name': _fullNameController.text.trim(),
+          'phone': _phoneController.text.trim(),
+          'city': _cityController.text.trim(),
+          'district': _districtController.text.trim(),
+          'full_address': _fullAddressController.text.trim(),
+        });
+      } catch (_) {}
     }
 
     if (_selectedPaymentMethod == 'credit_card' && _selectedSavedCardIndex == null && _saveCard) {
@@ -262,11 +304,11 @@ class _OrderViewState extends State<OrderView> {
       await _storage.write(key: cardKey, value: jsonEncode(_savedCards));
     }
 
-    String addrTitle = _selectedSavedAddressIndex != null ? _savedAddresses[_selectedSavedAddressIndex!]['title']! : _addressTitleController.text.trim();
-    String fullName = _selectedSavedAddressIndex != null ? _savedAddresses[_selectedSavedAddressIndex!]['name']! : _fullNameController.text.trim();
-    String phone = _selectedSavedAddressIndex != null ? _savedAddresses[_selectedSavedAddressIndex!]['phone']! : _phoneController.text.trim();
+    String addrTitle = _selectedSavedAddressIndex != null ? (_savedAddresses[_selectedSavedAddressIndex!]['title'] ?? "Adres") : _addressTitleController.text.trim();
+    String fullName = _selectedSavedAddressIndex != null ? (_savedAddresses[_selectedSavedAddressIndex!]['full_name'] ?? "") : _fullNameController.text.trim();
+    String phone = _selectedSavedAddressIndex != null ? (_savedAddresses[_selectedSavedAddressIndex!]['phone'] ?? "") : _phoneController.text.trim();
     String fullAddr = _selectedSavedAddressIndex != null
-        ? "${_savedAddresses[_selectedSavedAddressIndex!]['address']} ${_savedAddresses[_selectedSavedAddressIndex!]['district']}/${_savedAddresses[_selectedSavedAddressIndex!]['city']}"
+        ? "${_savedAddresses[_selectedSavedAddressIndex!]['full_address']} ${_savedAddresses[_selectedSavedAddressIndex!]['district']}/${_savedAddresses[_selectedSavedAddressIndex!]['city']}"
         : "${_fullAddressController.text.trim()} ${_districtController.text.trim()}/${_cityController.text.trim()}";
 
     String paymentName = _selectedPaymentMethod == 'credit_card'
@@ -359,9 +401,9 @@ Sipariş Notunuz: ${_noteController.text.trim().isEmpty ? 'Yok' : _noteControlle
                             ...List.generate(_savedAddresses.length, (idx) {
                               final addr = _savedAddresses[idx];
                               return Padding(
-                                padding: const EdgeInsets.only(right: 8.0),
+                                padding: const EdgeInsets.only(right: 8),
                                 child: ChoiceChip(
-                                  label: Text("${addr['title']} (${addr['name']})"),
+                                  label: Text("${addr['title'] ?? 'Adres'} (${addr['city']})"),
                                   selected: _selectedSavedAddressIndex == idx,
                                   selectedColor: const Color(0xFF839577),
                                   labelStyle: TextStyle(color: _selectedSavedAddressIndex == idx ? Colors.white : AppColors.text(context)),
@@ -372,15 +414,13 @@ Sipariş Notunuz: ${_noteController.text.trim().isEmpty ? 'Yok' : _noteControlle
                           ],
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 12),
                     ],
 
                     if (_selectedSavedAddressIndex == null) ...[
-                      _buildTextField(_addressTitleController, "Adres Başlığı (Örn: Evim, Ofis)", Icons.bookmark_border),
+                      _buildTextField(_fullNameController, "Teslim Alacak Kişi Ad Soyad", Icons.person_outline),
                       const SizedBox(height: 10),
-                      _buildTextField(_fullNameController, "Alıcı Ad Soyad", Icons.person_outline),
-                      const SizedBox(height: 10),
-                      _buildTextField(_phoneController, "Telefon Numarası (05XX XXX XX XX)", Icons.phone_outlined, keyboardType: TextInputType.phone),
+                      _buildTextField(_phoneController, "Telefon Numarası", Icons.phone_outlined, keyboardType: TextInputType.phone),
                       const SizedBox(height: 10),
                       Row(
                         children: [
@@ -390,16 +430,17 @@ Sipariş Notunuz: ${_noteController.text.trim().isEmpty ? 'Yok' : _noteControlle
                         ],
                       ),
                       const SizedBox(height: 10),
-                      _buildTextField(_fullAddressController, "Açık Adres (Mahalle, Cadde, No/Daire)", Icons.home_outlined, maxLines: 2),
+                      _buildTextField(_fullAddressController, "Açık Adres (Mahalle, Cadde, No, Daire)", Icons.home_outlined, maxLines: 2),
                       const SizedBox(height: 10),
                       Row(
                         children: [
+                          Expanded(child: _buildTextField(_addressTitleController, "Adres Başlığı (Örn: Evim, İşim)", Icons.bookmark_border)),
                           Checkbox(
                             value: _saveAddress,
                             activeColor: const Color(0xFF839577),
                             onChanged: (val) => setState(() => _saveAddress = val ?? true),
                           ),
-                          Text("Bu adresi sonraki siparişlerim için kaydet", style: TextStyle(fontSize: 13, color: AppColors.text(context))),
+                          Text("Buluta Kaydet", style: TextStyle(fontSize: 12, color: AppColors.text(context))),
                         ],
                       ),
                     ],
@@ -409,20 +450,20 @@ Sipariş Notunuz: ${_noteController.text.trim().isEmpty ? 'Yok' : _noteControlle
                     // 2. ÖDEME YÖNTEMİ
                     _buildSectionTitle("2. Ödeme Yöntemi"),
                     const SizedBox(height: 10),
-                    _buildPaymentMethodOption('credit_card', 'Kredi / Banka Kartı (Sanal POS 🔒)', Icons.credit_card),
-                    _buildPaymentMethodOption('cash_on_delivery', 'Kapıda Ödeme (Nakit / Kart 🚚)', Icons.local_shipping_outlined),
-                    _buildPaymentMethodOption('bank_transfer', 'Banka Havalesi / EFT (IBAN 🏦)', Icons.account_balance_outlined),
+                    _buildPaymentMethodOption('credit_card', 'Kredi / Banka Kartı (Online Sanal POS)', Icons.credit_card),
+                    _buildPaymentMethodOption('cash_on_delivery', 'Kapıda Ödeme (Nakit / Kredi Kartı)', Icons.local_shipping_outlined),
+                    _buildPaymentMethodOption('bank_transfer', 'Banka Havalesi / EFT (IBAN)', Icons.account_balance),
 
-                    // A. KREDİ KARTI KUTUSU
+                    // A. KREDİ KARTI ALANI
                     if (_selectedPaymentMethod == 'credit_card') ...[
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 12),
                       if (_savedCards.isNotEmpty) ...[
                         SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
                           child: Row(
                             children: [
                               ChoiceChip(
-                                label: const Text("+ Yeni Kart Gir"),
+                                label: const Text("+ Yeni Kart"),
                                 selected: _selectedSavedCardIndex == null,
                                 selectedColor: const Color(0xFF839577),
                                 labelStyle: TextStyle(color: _selectedSavedCardIndex == null ? Colors.white : AppColors.text(context)),
@@ -432,9 +473,9 @@ Sipariş Notunuz: ${_noteController.text.trim().isEmpty ? 'Yok' : _noteControlle
                               ...List.generate(_savedCards.length, (idx) {
                                 final card = _savedCards[idx];
                                 return Padding(
-                                  padding: const EdgeInsets.only(right: 8.0),
+                                  padding: const EdgeInsets.only(right: 8),
                                   child: ChoiceChip(
-                                    label: Text("${card['holder']} (${card['number']})"),
+                                    label: Text(card['number'] ?? '****'),
                                     selected: _selectedSavedCardIndex == idx,
                                     selectedColor: const Color(0xFF839577),
                                     labelStyle: TextStyle(color: _selectedSavedCardIndex == idx ? Colors.white : AppColors.text(context)),
@@ -451,13 +492,35 @@ Sipariş Notunuz: ${_noteController.text.trim().isEmpty ? 'Yok' : _noteControlle
                       if (_selectedSavedCardIndex == null) ...[
                         _buildTextField(_cardHolderController, "Kart Üzerindeki İsim", Icons.person_outline),
                         const SizedBox(height: 10),
-                        _buildTextField(_cardNumberController, "Kart Numarası (16 Hane)", Icons.credit_card, keyboardType: TextInputType.number),
+                        _buildTextField(
+                          _cardNumberController,
+                          "Kart Numarası (16 Hane)",
+                          Icons.credit_card,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [FilteringTextInputFormatter.digitsOnly, CardNumberInputFormatter(), LengthLimitingTextInputFormatter(19)],
+                        ),
                         const SizedBox(height: 10),
                         Row(
                           children: [
-                            Expanded(child: _buildTextField(_cardExpiryController, "Ay/Yıl (AA/YY)", Icons.date_range, keyboardType: TextInputType.number)),
+                            Expanded(
+                              child: _buildTextField(
+                                _cardExpiryController,
+                                "Ay/Yıl (AA/YY)",
+                                Icons.date_range,
+                                keyboardType: TextInputType.number,
+                                inputFormatters: [FilteringTextInputFormatter.digitsOnly, CardExpiryInputFormatter(), LengthLimitingTextInputFormatter(5)],
+                              ),
+                            ),
                             const SizedBox(width: 10),
-                            Expanded(child: _buildTextField(_cardCvcController, "CVC (3 Hane)", Icons.lock_outline, keyboardType: TextInputType.number)),
+                            Expanded(
+                              child: _buildTextField(
+                                _cardCvcController,
+                                "CVC (3 Hane)",
+                                Icons.lock_outline,
+                                keyboardType: TextInputType.number,
+                                inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
+                              ),
+                            ),
                           ],
                         ),
                         const SizedBox(height: 10),
@@ -605,17 +668,17 @@ Sipariş Notunuz: ${_noteController.text.trim().isEmpty ? 'Yok' : _noteControlle
                         children: [
                           Text("Kargo Ücreti:", style: TextStyle(fontSize: 13, color: AppColors.subtext(context))),
                           const SizedBox(width: 6),
-                          if (_subTotal >= 300)
+                          if (_subTotal >= _freeShippingMinAmount)
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                               decoration: BoxDecoration(color: Colors.green.withOpacity(0.12), borderRadius: BorderRadius.circular(6)),
-                              child: const Text("300₺ Üzeri Ücretsiz 🌿", style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.green)),
+                              child: Text("${_freeShippingMinAmount.toStringAsFixed(0)}₺ Üzeri Ücretsiz 🌿", style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.green)),
                             ),
                         ],
                       ),
                       Text(
-                        _shippingFee == 0.0 ? "Ücretsiz" : "₺${_shippingFee.toStringAsFixed(2)}",
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: _shippingFee == 0.0 ? Colors.green : AppColors.text(context)),
+                        _calculatedShipping == 0.0 ? "Ücretsiz" : "₺${_calculatedShipping.toStringAsFixed(2)}",
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: _calculatedShipping == 0.0 ? Colors.green : AppColors.text(context)),
                       ),
                     ],
                   ),
@@ -655,11 +718,12 @@ Sipariş Notunuz: ${_noteController.text.trim().isEmpty ? 'Yok' : _noteControlle
     return Text(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.text(context)));
   }
 
-  Widget _buildTextField(TextEditingController controller, String label, IconData icon, {TextInputType keyboardType = TextInputType.text, int maxLines = 1}) {
+  Widget _buildTextField(TextEditingController controller, String label, IconData icon, {TextInputType keyboardType = TextInputType.text, int maxLines = 1, List<TextInputFormatter>? inputFormatters}) {
     return TextField(
       controller: controller,
       keyboardType: keyboardType,
       maxLines: maxLines,
+      inputFormatters: inputFormatters,
       decoration: InputDecoration(
         labelText: label,
         filled: true,

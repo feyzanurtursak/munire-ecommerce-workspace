@@ -53,12 +53,21 @@ class AdminCouponService {
     }
   }
 
-  // Yeni kupon oluştur
-  Future<bool> createCoupon(String code, int discountPercent, {String? validUntil}) async {
+  // Yeni kupon oluştur (Tutar / Yüzde / Alt Limit)
+  Future<bool> createCoupon({
+    required String code,
+    required String discountType,
+    required double discountValue,
+    double minOrderAmount = 0.0,
+    String? validUntil,
+  }) async {
     try {
       await _dioClient.dio.post('/coupons/', data: {
         'code': code,
-        'discount_percent': discountPercent,
+        'discount_type': discountType,
+        'discount_value': discountValue,
+        'discount_percent': discountType == 'percent' ? discountValue.round() : 0,
+        'min_order_amount': minOrderAmount,
         if (validUntil != null) 'valid_until': validUntil,
       });
       return true;
@@ -87,7 +96,7 @@ class AdminCouponService {
     }
   }
 
-  // Ürün fiyat güncelleme (indirim uygulama)
+  // Ürün fiyat güncelleme (Net TL)
   Future<bool> updateProductPrice(int productId, {double? price, double? oldPrice}) async {
     try {
       await _dioClient.dio.put('/products/$productId/price', data: {
@@ -110,7 +119,7 @@ class AdminCouponService {
     }
   }
 
-  // Ürün güncelle (ad, açıklama, stok, fiyat, kategori)
+  // Ürün güncelle (Kategori, Ad, Fiyat, Stok)
   Future<bool> updateProduct(int productId, Map<String, dynamic> data) async {
     try {
       await _dioClient.dio.put('/products/$productId', data: data);

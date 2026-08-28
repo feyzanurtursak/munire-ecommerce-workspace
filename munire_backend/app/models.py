@@ -11,7 +11,6 @@ class Category(Base):
   id = Column(Integer, primary_key=True, index=True)
   name = Column(String, unique=True, index=True, nullable=False)
 
-  # Bir kategorinin birden fazla ürünü olabilir
   products = relationship("Product", back_populates="category")
 
 
@@ -19,15 +18,10 @@ class Cart(Base):
   __tablename__ = "carts"
 
   id = Column(Integer, primary_key=True, index=True)
-  user_id = Column(
-      Integer, ForeignKey("users.id"), unique=True
-  )  # Her kullanıcının 1 sepeti olur
+  user_id = Column(Integer, ForeignKey("users.id"), unique=True)
 
-  # İlişkiler
   user = relationship("User", back_populates="cart")
-  items = relationship(
-      "CartItem", back_populates="cart", cascade="all, delete-orphan"
-  )
+  items = relationship("CartItem", back_populates="cart", cascade="all, delete-orphan")
 
 
 class CartItem(Base):
@@ -38,35 +32,25 @@ class CartItem(Base):
   product_id = Column(Integer, ForeignKey("products.id"))
   quantity = Column(Integer, default=1)
 
-  # İlişkiler
   cart = relationship("Cart", back_populates="items")
   product = relationship("Product")
 
 
-# --- Sipariş (Order) Modelleri ---
+# --- Sipariş Modelleri ---
 class Order(Base):
   __tablename__ = "orders"
 
   id = Column(Integer, primary_key=True, index=True)
   user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
   total_amount = Column(Float, nullable=False)
-  status = Column(
-      String, default="pending"
-  )  # pending (beklemede), completed (tamamlandı), cancelled (iptal) vb.
+  status = Column(String, default="pending")
   shipping_address = Column(String, nullable=False)
-
-  # --- Yeni Eklenen Alanlar ---
-  tracking_number = Column(String, nullable=True)  # Örn: MNG12345678
-  shipping_company = Column(String, nullable=True)  # Örn: MNG Kargo, Aras
-  # ----------------------------
-
+  tracking_number = Column(String, nullable=True)
+  shipping_company = Column(String, nullable=True)
   created_at = Column(DateTime(timezone=True), server_default=func.now())
 
-  # İlişkiler
   user = relationship("User", back_populates="orders")
-  items = relationship(
-      "OrderItem", back_populates="order", cascade="all, delete-orphan"
-  )
+  items = relationship("OrderItem", back_populates="order", cascade="all, delete-orphan")
 
 
 class OrderItem(Base):
@@ -76,11 +60,8 @@ class OrderItem(Base):
   order_id = Column(Integer, ForeignKey("orders.id"), nullable=False)
   product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
   quantity = Column(Integer, nullable=False)
-  price = Column(
-      Float, nullable=False
-  )  # Ürünün sipariş anındaki birim fiyatı (fiyat değişimlerinden etkilenmemesi için)
+  price = Column(Float, nullable=False)
 
-  # İlişkiler
   order = relationship("Order", back_populates="items")
   product = relationship("Product")
 
@@ -91,12 +72,9 @@ class User(Base):
   id = Column(Integer, primary_key=True, index=True)
   email = Column(String, unique=True, index=True, nullable=False)
   hashed_password = Column(String, nullable=False)
-  first_name = Column(String, nullable=True)  # <-- Yeni eklendi
+  first_name = Column(String, nullable=True)
   last_name = Column(String, nullable=True)
-
-  # Yeni Admin Rolü Alanı (Varsayılan olarak normal kullanıcı: False)
   is_admin = Column(Boolean, default=False)
-
   reset_token = Column(String, nullable=True)
   reset_token_expire = Column(DateTime(timezone=True), nullable=True)
 
@@ -106,7 +84,33 @@ class User(Base):
   wishlist_items = relationship("Wishlist", back_populates="user")
   user_coupons = relationship("UserCoupon", back_populates="user")
   notifications = relationship("Notification", back_populates="user")
+  addresses = relationship("UserAddress", back_populates="user", cascade="all, delete-orphan")
 
+
+# --- VERİTABANI ADRES TABLOSU ---
+class UserAddress(Base):
+    __tablename__ = "user_addresses"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    title = Column(String, default="Evim")
+    full_name = Column(String, nullable=False)
+    phone = Column(String, nullable=False)
+    city = Column(String, nullable=False)
+    district = Column(String, nullable=False)
+    full_address = Column(Text, nullable=False)
+    is_default = Column(Boolean, default=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    user = relationship("User", back_populates="addresses")
+
+
+# --- MAĞAZA VE KARGO AYARLARI TABLOSU ---
+class StoreSetting(Base):
+    __tablename__ = "store_settings"
+
+    key = Column(String, primary_key=True, index=True)
+    value = Column(String, nullable=False)
 
 
 class Review(Base):
@@ -115,10 +119,9 @@ class Review(Base):
   id = Column(Integer, primary_key=True, index=True)
   user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
   product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
-  rating = Column(Integer, nullable=False)  # Örn: 1 ile 5 arası puan
-  comment = Column(Text, nullable=True)  # Yorum metni
+  rating = Column(Integer, nullable=False)
+  comment = Column(Text, nullable=True)
 
-  # İlişkiler
   user = relationship("User", back_populates="reviews")
   product = relationship("Product", back_populates="reviews")
 
@@ -130,7 +133,6 @@ class Wishlist(Base):
   user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
   product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
 
-  # İlişkiler
   user = relationship("User", back_populates="wishlist_items")
   product = relationship("Product")
 
@@ -140,18 +142,16 @@ class Product(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String, index=True, nullable=False)
-    description = Column(Text, nullable=True)  # <-- Burası 'description' olmalı ('desc' olmamalı)
+    description = Column(Text, nullable=True)
     price = Column(Float, nullable=False)
     old_price = Column(Float, nullable=True)
     stock = Column(Integer, default=0)
     category_id = Column(Integer, ForeignKey("categories.id"))
 
-
     is_flash_sale = Column(Boolean, default=False)
     flash_sale_end = Column(DateTime(timezone=True), nullable=True)
     flash_sale_title = Column(String, default="GÜNÜN FIRSATI ⏳")
 
-    # İlişkiler
     category = relationship("Category", back_populates="products")
     images = relationship("ProductImage", back_populates="product", cascade="all, delete-orphan")
     reviews = relationship("Review", back_populates="product", cascade="all, delete-orphan")
@@ -162,17 +162,15 @@ class Coupon(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     code = Column(String, unique=True, index=True, nullable=False)
-    discount_type = Column(String, default="percent")  # 'percent' (%) veya 'fixed' (TL)
-    discount_value = Column(Float, nullable=False, default=0.0)  # İndirim değeri (Örn: 20 veya 100.0)
-    discount_percent = Column(Integer, default=0)  # Eski kayıtlarla geriye dönük uyumluluk
-    min_order_amount = Column(Float, default=0.0)  # Minimum sepet tutarı / Alt limit (Örn: 1000.0 TL)
-    is_global = Column(Boolean, default=True)  # True ise herkese açık, False ise kişiye özel
+    discount_type = Column(String, default="percent")
+    discount_value = Column(Float, nullable=False, default=0.0)
+    discount_percent = Column(Integer, default=0)
+    min_order_amount = Column(Float, default=0.0)
+    is_global = Column(Boolean, default=True)
     active = Column(Boolean, default=True)
-    valid_until = Column(DateTime(timezone=True), nullable=True)  # Son kullanım tarihi
+    valid_until = Column(DateTime(timezone=True), nullable=True)
 
-    # İlişkiler
     user_coupons = relationship("UserCoupon", back_populates="coupon", cascade="all, delete-orphan")
-
 
 
 class UserCoupon(Base):
@@ -184,10 +182,8 @@ class UserCoupon(Base):
     is_used = Column(Boolean, default=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
-    # İlişkiler
     user = relationship("User", back_populates="user_coupons")
     coupon = relationship("Coupon", back_populates="user_coupons")
- # Son kullanım tarihi
 
 
 class ProductImage(Base):
@@ -203,12 +199,11 @@ class Notification(Base):
     __tablename__ = "notifications"
 
     id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users.id"), nullable=True)  # Null ise genel bildirim
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     title = Column(String, nullable=False)
     message = Column(Text, nullable=False)
-    type = Column(String, default="duyuru")  # duyuru, kampanya, siparis
+    type = Column(String, default="duyuru")
     is_read = Column(Boolean, default=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
-    # İlişkiler
     user = relationship("User", back_populates="notifications")

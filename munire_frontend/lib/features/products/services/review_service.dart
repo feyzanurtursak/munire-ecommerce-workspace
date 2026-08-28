@@ -7,6 +7,7 @@ class ReviewModel {
   final int productId;
   final int rating;
   final String? comment;
+  final String userName;
 
   ReviewModel({
     required this.id,
@@ -14,6 +15,7 @@ class ReviewModel {
     required this.productId,
     required this.rating,
     this.comment,
+    this.userName = 'Doğrulanmış Müşteri 🌿',
   });
 
   factory ReviewModel.fromJson(Map<String, dynamic> json) {
@@ -23,6 +25,7 @@ class ReviewModel {
       productId: json['product_id'] ?? 0,
       rating: json['rating'] ?? 5,
       comment: json['comment'],
+      userName: json['user_name'] ?? (json['user'] != null && json['user']['name'] != null ? json['user']['name'] : 'Doğrulanmış Müşteri 🌿'),
     );
   }
 }

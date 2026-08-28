@@ -47,7 +47,7 @@ class _AdminPanelViewState extends State<AdminPanelView> with SingleTickerProvid
           tabs: const [
             Tab(icon: Icon(Icons.confirmation_number_outlined), text: "Kuponlar"),
             Tab(icon: Icon(Icons.price_change_outlined), text: "Fiyat İndirimi"),
-            Tab(icon: Icon(Icons.inventory_2_outlined), text: "Ürün, Stok & Fırsat"),
+            Tab(icon: Icon(Icons.inventory_2_outlined), text: "Ürün, Stok & Kargo"),
             Tab(icon: Icon(Icons.notifications_active_outlined), text: "Bildirim Gönder 📢"),
           ],
         ),
@@ -161,8 +161,10 @@ class _CouponManagementTabState extends State<_CouponManagementTab> {
                   try {
                     final expiryDate = DateTime.now().add(Duration(days: validDays)).toIso8601String();
                     await _couponService.createCoupon(
-                      codeCtrl.text.trim().toUpperCase(),
-                      int.tryParse(discountCtrl.text.trim()) ?? 10,
+                      code: codeCtrl.text.trim().toUpperCase(),
+                      discountType: discountType,
+                      discountValue: double.tryParse(discountCtrl.text.trim()) ?? 10.0,
+                      minOrderAmount: double.tryParse(minAmountCtrl.text.trim()) ?? 0.0,
                       validUntil: expiryDate,
                     );
                     if (!mounted) return;
@@ -359,11 +361,7 @@ class _PriceDiscountTabState extends State<_PriceDiscountTab> {
               if (newP == null || newP <= 0) return;
 
               try {
-                await _adminService.updateProductPrice(
-                  product.id,
-                  price: newP,
-                  oldPrice: (oldP != null && oldP > 0) ? oldP : null,
-                );
+                await _adminService.updateProductPrice(product.id, price: newP, oldPrice: oldP);
                 if (!mounted) return;
                 Navigator.pop(ctx);
                 _fetchProducts();
@@ -429,8 +427,8 @@ class _PriceDiscountTabState extends State<_PriceDiscountTab> {
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF839577), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
                   onPressed: () => _showSingleDiscountDialog(product),
-                  icon: const Icon(Icons.edit_outlined, size: 16, color: Colors.white),
-                  label: const Text("Fiyatı Değiştir", style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                  icon: const Icon(Icons.edit, size: 16, color: Colors.white),
+                  label: const Text("Fiyat Değiştir", style: TextStyle(color: Colors.white, fontSize: 12)),
                 ),
               ],
             ),
@@ -442,7 +440,7 @@ class _PriceDiscountTabState extends State<_PriceDiscountTab> {
 }
 
 // ==========================================
-// TAB 3: ÜRÜN, STOK & FIRSAT YÖNETİMİ
+// TAB 3: ÜRÜN, STOK & KARGO YÖNETİMİ
 // ==========================================
 class _ProductManagementTab extends StatefulWidget {
   const _ProductManagementTab();
@@ -457,16 +455,96 @@ class _ProductManagementTabState extends State<_ProductManagementTab> {
   List<ProductModel> _products = [];
   bool _isLoading = true;
 
-  final Map<int, String> _categories = {
-    1: "🌿 Doğal Taşlar",
-    2: "🌸 Aromaterapi & Yağlar",
-    3: "🍯 Doğal Ürünler & Mumlar",
-  };
+  double _shippingFee = 49.90;
+  double _freeShippingLimit = 300.0;
+  bool _isLoadingSettings = false;
+
+  final Map<int, String> _categories = {1: "🌿 Doğal Taşlar", 2: "🌸 Aromaterapi & Yağlar", 3: "🍯 Doğal Ürünler & Mumlar"};
 
   @override
   void initState() {
     super.initState();
     _fetchProducts();
+    _fetchStoreSettings();
+  }
+
+  Future<void> _fetchStoreSettings() async {
+    try {
+      final res = await _dioClient.dio.get('/profile/store-settings');
+      if (res.statusCode == 200 && res.data != null) {
+        setState(() {
+          _shippingFee = (res.data['shipping_fee'] ?? 49.90).toDouble();
+          _freeShippingLimit = (res.data['free_shipping_min_amount'] ?? 300.0).toDouble();
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _updateStoreSettings(double fee, double limit) async {
+    setState(() => _isLoadingSettings = true);
+    try {
+      await _dioClient.dio.put('/profile/store-settings', data: {
+        'shipping_fee': fee,
+        'free_shipping_min_amount': limit,
+      });
+      _fetchStoreSettings();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Kargo ayarları güncellendi! 🚚🌿"), backgroundColor: Color(0xFF839577)));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Hata: $e"), backgroundColor: Colors.red));
+    } finally {
+      if (mounted) setState(() => _isLoadingSettings = false);
+    }
+  }
+
+  void _showShippingSettingsDialog() {
+    final feeCtrl = TextEditingController(text: _shippingFee.toStringAsFixed(2));
+    final limitCtrl = TextEditingController(text: _freeShippingLimit.toStringAsFixed(0));
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.card(context),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: Row(
+          children: [
+            const Icon(Icons.local_shipping_outlined, color: Color(0xFF839577)),
+            const SizedBox(width: 8),
+            Text("Kargo Ücreti & Limit Ayarla", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.text(context))),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: feeCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: "Sabit Kargo Ücreti (₺)", hintText: "Örn: 49.90", filled: true),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: limitCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: "Ücretsiz Kargo Alt Limiti (₺)", hintText: "Örn: 300", filled: true),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text("İptal", style: TextStyle(color: AppColors.subtext(context)))),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF839577)),
+            onPressed: () {
+              final fee = double.tryParse(feeCtrl.text.trim()) ?? 49.90;
+              final limit = double.tryParse(limitCtrl.text.trim()) ?? 300.0;
+              Navigator.pop(ctx);
+              _updateStoreSettings(fee, limit);
+            },
+            child: const Text("Kaydet", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _fetchProducts() async {
@@ -477,102 +555,9 @@ class _ProductManagementTabState extends State<_ProductManagementTab> {
     if (mounted) setState(() => _isLoading = false);
   }
 
-  void _showCreateProductDialog() {
-    final nameCtrl = TextEditingController();
-    final descCtrl = TextEditingController();
-    final priceCtrl = TextEditingController();
-    final stockCtrl = TextEditingController();
-    final imageCtrl = TextEditingController();
-    int selectedCategory = 1;
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          return AlertDialog(
-            backgroundColor: AppColors.card(context),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-            title: Row(
-              children: [
-                const Icon(Icons.add_photo_alternate_outlined, color: Color(0xFF839577)),
-                const SizedBox(width: 8),
-                Text("Yeni Ürün Ekle", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.text(context))),
-              ],
-            ),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: "Ürün Adı", filled: true)),
-                  const SizedBox(height: 10),
-                  TextField(controller: descCtrl, maxLines: 2, decoration: const InputDecoration(labelText: "Açıklama", filled: true)),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(child: TextField(controller: priceCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: "Fiyat (₺)", filled: true))),
-                      const SizedBox(width: 8),
-                      Expanded(child: TextField(controller: stockCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: "Stok", filled: true))),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: imageCtrl,
-                    decoration: const InputDecoration(
-                      labelText: "Ürün Görsel Linki (URL)",
-                      hintText: "https://...jpg veya png",
-                      prefixIcon: Icon(Icons.image_outlined, color: Color(0xFF839577)),
-                      filled: true,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text("Kategori Seçin:", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.text(context))),
-                  const SizedBox(height: 4),
-                  DropdownButtonFormField<int>(
-                    value: selectedCategory,
-                    dropdownColor: AppColors.card(context),
-                    decoration: const InputDecoration(filled: true, contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8)),
-                    items: _categories.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
-                    onChanged: (val) => setDialogState(() => selectedCategory = val ?? 1),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx), child: Text("İptal", style: TextStyle(color: AppColors.subtext(context)))),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF839577)),
-                onPressed: () async {
-                  if (nameCtrl.text.trim().isEmpty || priceCtrl.text.trim().isEmpty) return;
-                  try {
-                    await _adminService.createProduct({
-                      'name': nameCtrl.text.trim(),
-                      'desc': descCtrl.text.trim(),
-                      'price': double.tryParse(priceCtrl.text.trim()) ?? 0.0,
-                      'stock': int.tryParse(stockCtrl.text.trim()) ?? 0,
-                      'category_id': selectedCategory,
-                      if (imageCtrl.text.trim().isNotEmpty) 'image_url': imageCtrl.text.trim(),
-                    });
-                    if (!mounted) return;
-                    Navigator.pop(ctx);
-                    _fetchProducts();
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("\"${nameCtrl.text.trim()}\" ürünü başarıyla eklendi! 🌿")));
-                  } catch (e) {
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Hata: $e"), backgroundColor: Colors.red));
-                  }
-                },
-                child: const Text("Ekle", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
   void _showSetFlashSaleDialog(ProductModel product) {
+    final priceCtrl = TextEditingController(text: (product.price * 0.8).toStringAsFixed(2));
     final titleCtrl = TextEditingController(text: "GÜNÜN FIRSATI ⏳");
-    final priceCtrl = TextEditingController(text: (product.price * 0.8).toStringAsFixed(0));
     int hours = 24;
 
     showDialog(
@@ -596,7 +581,7 @@ class _ProductManagementTabState extends State<_ProductManagementTab> {
                 children: [
                   TextField(
                     controller: titleCtrl,
-                    decoration: const InputDecoration(labelText: "Fırsat / Kampanya Başlığı", hintText: "Örn: GECEYE ÖZEL %30 İNDİRİM 🌙", filled: true),
+                    decoration: const InputDecoration(labelText: "Fırsat Başlığı", hintText: "Örn: GECEYE ÖZEL %30 İNDİRİM 🌙", filled: true),
                   ),
                   const SizedBox(height: 10),
                   TextField(
@@ -693,11 +678,7 @@ class _ProductManagementTabState extends State<_ProductManagementTab> {
                   const SizedBox(height: 10),
                   TextField(
                     controller: imageCtrl,
-                    decoration: const InputDecoration(
-                      labelText: "Ürün Görsel Linki (URL)",
-                      prefixIcon: Icon(Icons.image_outlined, color: Color(0xFF839577)),
-                      filled: true,
-                    ),
+                    decoration: const InputDecoration(labelText: "Görsel Linki (Opsiyonel)", filled: true),
                   ),
                   const SizedBox(height: 12),
                   Text("Kategori Seçin:", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.text(context))),
@@ -705,7 +686,7 @@ class _ProductManagementTabState extends State<_ProductManagementTab> {
                   DropdownButtonFormField<int>(
                     value: selectedCategory,
                     dropdownColor: AppColors.card(context),
-                    decoration: const InputDecoration(filled: true, contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8)),
+                    decoration: const InputDecoration(filled: true),
                     items: _categories.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
                     onChanged: (val) => setDialogState(() => selectedCategory = val ?? 1),
                   ),
@@ -729,12 +710,95 @@ class _ProductManagementTabState extends State<_ProductManagementTab> {
                     if (!mounted) return;
                     Navigator.pop(ctx);
                     _fetchProducts();
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Ürün başarıyla güncellendi! 🌿")));
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Ürün ve kategori güncellendi! 🌿")));
                   } catch (e) {
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("$e"), backgroundColor: Colors.red));
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Hata: $e"), backgroundColor: Colors.red));
                   }
                 },
-                child: const Text("Kaydet", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                child: const Text("Kaydet", style: TextStyle(color: Colors.white)),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  void _showCreateProductDialog() {
+    final nameCtrl = TextEditingController();
+    final descCtrl = TextEditingController();
+    final priceCtrl = TextEditingController();
+    final stockCtrl = TextEditingController(text: "10");
+    final imageCtrl = TextEditingController();
+    int selectedCategory = 1;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          return AlertDialog(
+            backgroundColor: AppColors.card(context),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+            title: Row(
+              children: [
+                const Icon(Icons.add_box_outlined, color: Color(0xFF839577)),
+                const SizedBox(width: 8),
+                Text("Yeni Ürün Ekle", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.text(context))),
+              ],
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: "Ürün Adı", filled: true)),
+                  const SizedBox(height: 10),
+                  TextField(controller: descCtrl, maxLines: 2, decoration: const InputDecoration(labelText: "Açıklama", filled: true)),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(child: TextField(controller: priceCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: "Fiyat (₺)", filled: true))),
+                      const SizedBox(width: 10),
+                      Expanded(child: TextField(controller: stockCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: "Stok", filled: true))),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(controller: imageCtrl, decoration: const InputDecoration(labelText: "Görsel URL", filled: true)),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<int>(
+                    value: selectedCategory,
+                    dropdownColor: AppColors.card(context),
+                    decoration: const InputDecoration(filled: true),
+                    items: _categories.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
+                    onChanged: (val) => setDialogState(() => selectedCategory = val ?? 1),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: Text("İptal", style: TextStyle(color: AppColors.subtext(context)))),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF839577)),
+                onPressed: () async {
+                  if (nameCtrl.text.trim().isEmpty || priceCtrl.text.trim().isEmpty) return;
+                  try {
+                    await _dioClient.dio.post('/products/', data: {
+                      'name': nameCtrl.text.trim(),
+                      'desc': descCtrl.text.trim(),
+                      'price': double.parse(priceCtrl.text.trim()),
+                      'stock': int.parse(stockCtrl.text.trim()),
+                      'category_id': selectedCategory,
+                      'image_url': imageCtrl.text.trim().isEmpty ? null : imageCtrl.text.trim(),
+                    });
+                    if (!mounted) return;
+                    Navigator.pop(ctx);
+                    _fetchProducts();
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Yeni ürün başarıyla eklendi! 🌿")));
+                  } catch (e) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Hata: $e"), backgroundColor: Colors.red));
+                  }
+                },
+                child: const Text("Ekle", style: TextStyle(color: Colors.white)),
               ),
             ],
           );
@@ -776,8 +840,39 @@ class _ProductManagementTabState extends State<_ProductManagementTab> {
     if (_isLoading) return const Center(child: CircularProgressIndicator(color: Color(0xFF839577)));
     return Column(
       children: [
+        // KARGO VE SİPARİŞ AYARLARI KUTUSU
+        Container(
+          margin: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFF839577).withOpacity(0.12),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: const Color(0xFF839577).withOpacity(0.3)),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.local_shipping, color: Color(0xFF839577), size: 28),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text("Kargo Bedeli: ₺${_shippingFee.toStringAsFixed(2)}", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF2C402E))),
+                    Text("Ücretsiz Kargo Limiti: ₺${_freeShippingLimit.toStringAsFixed(0)}", style: const TextStyle(fontSize: 12, color: Color(0xFF2C402E))),
+                  ],
+                ),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF839577), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                onPressed: _showShippingSettingsDialog,
+                child: const Text("Değiştir", style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+        ),
+
         Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: SizedBox(
             width: double.infinity,
             height: 48,
@@ -892,7 +987,7 @@ class _SendNotificationTabState extends State<_SendNotificationTab> {
   Future<void> _fetchUsers() async {
     setState(() => _isLoadingUsers = true);
     try {
-      final res = await _dioClient.get('/admin/users');
+      final res = await _dioClient.dio.get('/admin/users');
       if (res.statusCode == 200) {
         setState(() {
           _users = res.data ?? [];
